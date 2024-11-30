@@ -27,7 +27,7 @@ class OklahomaRecognizer(PatternRecognizer):
             Pattern("Oklahoma Driver's License", self.OKLAHOMA_DL_PATTERN, 0.85)
         ]
         super().__init__(
-            supported_entity="Oklahoma",
+            supported_entity="US_OKHB2357",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

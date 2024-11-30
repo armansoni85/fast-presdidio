@@ -32,7 +32,7 @@ class NewYorkDataRecognizer(PatternRecognizer):
             Pattern("New York Credit Card Track Data", self.NY_CC_TRACK_DATA_PATTERN, 0.95),
         ]
         super().__init__(
-            supported_entity="NYAB4254",
+            supported_entity="US_NYAB4254",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

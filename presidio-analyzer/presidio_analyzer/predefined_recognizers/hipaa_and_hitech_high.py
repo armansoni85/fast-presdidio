@@ -6,7 +6,7 @@ from presidio_analyzer import Pattern, PatternRecognizer
 from typing import List, Optional
 from concurrent.futures import ProcessPoolExecutor
 
-base_path = '/home/arman/Client/Eric/Presidio_web-main/presidio-analyzer/data'
+base_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data'
 
 def load_data_lazy(filename, loader_function):
     """Load data lazily, only when needed."""

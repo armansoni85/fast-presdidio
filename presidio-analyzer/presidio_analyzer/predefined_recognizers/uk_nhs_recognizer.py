@@ -29,6 +29,7 @@ class NhsRecognizer(PatternRecognizer):
         "nhs",
         "health services authority",
         "health authority",
+        "national health service number",
     ]
 
     def __init__(

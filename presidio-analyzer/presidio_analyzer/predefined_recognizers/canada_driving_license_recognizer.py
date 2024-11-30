@@ -1,5 +1,6 @@
 from typing import Optional, List
 from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
+import re
 
 class CanadaDriversLicenceRecognizer(PatternRecognizer):
     """
@@ -38,18 +39,26 @@ class CanadaDriversLicenceRecognizer(PatternRecognizer):
             r"\b(?=.*\b(license|license number)\b)(?=.*\b(Saskatchewan|Alberta|British Columbia|Manitoba|Newfoundland and Labrador|Nova Scotia|Ontario|Quebec|Yukon|Northwest Territories|Nunavut|Prince Edward Island|New Brunswick|SK|AB|BC|MB|NL|NS|NT|NU|ON|PE|QC|YT)\b)(?=.*\b[0-9]{8}\b).*\b",
             1.0,
         ),
-        # New pattern for 8-digit number only
-        Pattern(
-            "8 digits only (weak)",
-            r"\b([0-9]{8})\b",
+
+	
+       	Pattern(
+            "8 digits only with context",
+            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([0-9]{8})\b(?![A-Z0-9]{10,})",  # Exclude IBAN prefixes/suffixes
             0.1,
         ),
-        # Quebec: one letter, twelve digits
+        # Updated moderate pattern
         Pattern(
-            name="Quebec License",
-            regex=r"\b([A-Za-z]\d{12})\b",
-            score=0.9,
+            "8 digits followed by 'license number' (moderate)",
+            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([0-9]{8})\s+(license number)\b",
+            0.85,
         ),
+        # Quebec License
+        Pattern(
+            "Quebec License",
+            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([A-Za-z]\d{12})\b",  # Exclude IBAN prefixes
+            0.9,
+        ), 
+
         # Quebec: license number with province name (before or after)
         Pattern(
             name="Quebec License with Province Name",
@@ -59,7 +68,7 @@ class CanadaDriversLicenceRecognizer(PatternRecognizer):
         Pattern(
             name="PEI License",
             regex=r"\b(\d{5,6})\b",
-            score=0.5,
+            score=0.25,
         ),
         # PEI: license number with province name (before or after)
         Pattern(
@@ -142,21 +151,15 @@ class CanadaDriversLicenceRecognizer(PatternRecognizer):
     
     def analyze(self, text: str, entities: Optional[List[str]] = None, nlp_artifacts=None) -> List[RecognizerResult]:
         results = super().analyze(text, entities, nlp_artifacts)
+        IBAN_REGEX = r"\b[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}\b"  # General IBAN pattern
+        iban_matches = re.finditer(IBAN_REGEX, text)
+        iban_spans = [(match.start(), match.end()) for match in iban_matches]
 
-        # Filter overlapping results by keeping only the highest confidence one
         filtered_results = []
         for result in results:
-            overlap = False
-            for fr in filtered_results:
-                if (fr.start <= result.start < fr.end) or (result.start <= fr.start < result.end):
-                    # If there's an overlap, keep the one with the higher score
-                    overlap = True
-                    if result.score > fr.score:
-                        fr.start = result.start
-                        fr.end = result.end
-                        fr.score = result.score
-            if not overlap:
+            if not any(iban_start <= result.start < iban_end for iban_start, iban_end in iban_spans):
                 filtered_results.append(result)
+            else:
+                print(f"Excluded IBAN-like match: '{text[result.start:result.end]}'")
 
         return filtered_results
-

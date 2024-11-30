@@ -1,9 +1,14 @@
 from typing import List, Tuple, Optional
 
 from presidio_analyzer import Pattern, PatternRecognizer
+import logging
+import re
 
+logger = logging.getLogger("presidio-analyzer")
 
 class AbaRoutingRecognizer(PatternRecognizer):
+    logger.info("Initializing ABA Routing Recognizer...")
+
     """
     Recognize American Banking Association (ABA) routing number.
 
@@ -22,7 +27,7 @@ class AbaRoutingRecognizer(PatternRecognizer):
     PATTERNS = [
         Pattern(
             "ABA routing number",
-            r"\b[00|01|02|03|04|05|06|07|08|10|11|12)]\d{3}-\d{4}-\d\b",
+            r"\b(00|01|02|03|04|05|06|07|08|10|11|12)\d{3}-\d{4}-\d\b",
             0.5,
         ),
         Pattern(
@@ -36,6 +41,7 @@ class AbaRoutingRecognizer(PatternRecognizer):
             0.95,
         ),
     ]
+
 
     CONTEXT = [
         "aba",

@@ -27,7 +27,7 @@ class PennsylvaniaRecognizer(PatternRecognizer):
             Pattern("Pennsylvania Credit Card Track Data", self.PA_TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="Pennsylvania_PII",
+            supported_entity="US_PASB712",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

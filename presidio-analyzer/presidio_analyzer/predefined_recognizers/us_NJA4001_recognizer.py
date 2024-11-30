@@ -30,7 +30,7 @@ class NewJerseyDLPRecognizer(PatternRecognizer):
             Pattern("Credit Card Track Data", self.TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="NJA4001",
+            supported_entity="US_NJA4001",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

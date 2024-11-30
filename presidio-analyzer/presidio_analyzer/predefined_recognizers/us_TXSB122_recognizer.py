@@ -31,7 +31,7 @@ class TexasPolicyRecognizer(PatternRecognizer):
             Pattern("Texas Credit Card Track Data", self.TEXAS_CCN_TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="TXSB122",
+            supported_entity="US_TXSB122",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

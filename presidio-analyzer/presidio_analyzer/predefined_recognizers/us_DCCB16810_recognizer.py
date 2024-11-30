@@ -32,7 +32,7 @@ class ColumbiaDLPRecognizer(PatternRecognizer):
             Pattern("Columbia Credit Card Track Data", self.COLUMBIA_TRACK_DATA_PATTERN, 0.95),
         ]
         super().__init__(
-            supported_entity="DCCB16810",
+            supported_entity="US_DCCB16810",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

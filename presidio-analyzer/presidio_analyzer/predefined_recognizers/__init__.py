@@ -51,6 +51,7 @@ from .au_bic_swift_numbers_reconizer import AustraliaBICRecognizer
 from .canada_bic_swift_numbers_reconizer import CanadaBICRecognizer
 from .canada_driving_license_recognizer import CanadaDriversLicenceRecognizer
 from .canada_social_insurance_numbers_recognizer import CanadaSINRecognizer
+from .canada_PIPEDA_recognizer import CanadaPIPEDARecognizer
 from .france_national_identification_numbers_recognizer import FranceNationalIdRecognizer
 from .france_driving_licence_numbers_recognizer import FranceDriversLicenceRecognizer
 from .hipaa_and_hitech_drug_recognizer import DrugRecognizer
@@ -96,6 +97,49 @@ from .us_PASB712_recognizer import PennsylvaniaRecognizer
 from .us_TXSB122_recognizer import TexasPolicyRecognizer
 from .us_UTSB69_recognizer import UtahPolicyRecognizer
 from .us_WASB6043_recognizer import WashingtonStateRecognizer
+from .uk_driving_licence_numbers_recognizer import UKDriversLicenseRecognizer
+from .uk_et_UKNINO_recognizer import UKNINORecognizer
+from .uk_passport_recognizer import UKPassportRecognizer
+from .uk_tax_identification_number_recognizer import UKTaxpayerRecognizer
+from .italy_driving_licence_numbers_recognizer import ItalyDriversLicenseRecognizer
+from .Italy_fiscal_code_recognizer import ItalyFiscalCodeRecognizer
+from .italy_vat_numbers_recognizer import ItalyVATRecognizer
+from .netherlands_passport_numbers_recognizer import NetherlandsPassportRecognizer
+from .netherland_vat_numbers_recognizer import NetherlandsVATRecognizer
+from .spain_iban_numbers_recognizer import SpainIBANRecognizer
+from .spain_national_identification_numbers_recognizer import SpainDNIRecognizer
+from .spain_passport_number_recognizer import SpainPassportRecognizer
+from .spain_ssn_recognizer import SpainSSNRecognizer
+from .spain_vat_numbers_recognizer import SpainVATRecognizer
+from .eu_bic_numbers_recognizer import EUBICSwiftRecognizer
+from .italy_iban_numbers_recognizer import ItalyIBANRecognizer
+from .netherlands_iban_number_recognizer import NetherlandsIBANRecognizer
+from .netherlands_driving_licence_numbers_recognizer import NetherlandsDriversLicenseRecognizer
+from .netherlands_national_identification_numbers_recognizer import NetherlandsNationalIDRecognizer
+from .newzealand_Inland_revenue_department_number_recognizer import NewZealandInlandRevenueDepartmentNumberRecognizer
+from .newzealand_ministry_of_health_numbers_recognizer import NewZealandHealthNumberRecognizer
+from .france_bic_swift_numbers_recognizer import FranceBICSwiftRecognizer
+from .germany_bic_swift_numbers_recognizer import GermanyBICSwiftRecognizer
+from .netherland_bic_swift_numbers_recognizer import NetherlandsBICSwiftRecognizer
+from .spain_bic_swift_numbers_recognizer import SpainBICSwiftRecognizer
+from .sweden_national_Identification_numbers_recognizer import SwedenNationalIDRecognizer
+from .france_iban_numbers_recognizer import FranceIBANRecognizer
+from .france_vat_numbers_recognizer import FranceVATRecognizer
+from .us_custom_ssn_recognizer import USCustomSSNRecognizer
+from .eu_credit_card_number_recognizer import EUDebitCardRecognizer
+from .eu_iban_numbers_recognizer import EU_IBANRecognizer
+from .eu_vat_number_recognizer import EUVATRecognizer
+from .sweden_iban_numbers_recognizer import SwedenIBANRecognizer
+from .sweden_swift_bic_number_recognizer import SwedenBICSwiftRecognizer
+from .sweden_passport_numbers_recognizer import SwedenPassportRecognizer
+from .sweden_vat_number_recognizer import SwedenVATRecognizer
+from .custom_visa_credit_recognizer import VisaCreditCardRecognizer
+from .credit_card_number_45_or_67_recognizer import CreditCardRecognizer
+from .credit_debit_card_numbers_recognizer import DatotelCreditDebitCardRecognizer
+from .bsfinvest_custom_account_numbers_recognizer import BFSInvestCustomAccountRecognizer
+from .custom_BGFininc_wordlist_body_recognizer import BGFinincCustomWordlistRecognizer
+from .hipaa_hitech_medium_threshold_recognizer import HIPAAHITECHMEDIUMRecognizer
+
 
 NLP_RECOGNIZERS = {
     "spacy": SpacyRecognizer,
@@ -199,5 +243,48 @@ __all__ = [
     "TexasPolicyRecognizer",
     "UtahPolicyRecognizer",
     "WashingtonStateRecognizer",
+    "UKDriversLicenseRecognizer",
+    "UKNINORecognizer",
+    "UKPassportRecognizer",
+    "UKTaxpayerRecognizer",
+    "ItalyDriversLicenseRecognizer",
+    "ItalyFiscalCodeRecognizer",
+    "ItalyVATRecognizer",
+    "NetherlandsPassportRecognizer",
+    "NetherlandsVATRecognizer",
+    "SpainIBANRecognizer",
+    "SpainDNIRecognizer",
+    "SpainPassportRecognizer",
+    "SpainSSNRecognizer",
+    "SpainVATRecognizer",
+    "EUBICSwiftRecognizer",
+    "ItalyIBANRecognizer",
+    "NetherlandsIBANRecognizer",
+    "NetherlandsDriversLicenseRecognizer",
+    "NetherlandsNationalIDRecognizer",
+    "NewZealandInlandRevenueDepartmentNumberRecognizer",
+    "NewZealandHealthNumberRecognizer",
+    "FranceBICSwiftRecognizer",
+    "GermanyBICSwiftRecognizer",
+    "NetherlandsBICSwiftRecognizer",
+    "SpainBICSwiftRecognizer",
+    "SwedenNationalIDRecognizer",
+    "FranceIBANRecognizer",
+    "FranceVATRecognizer",
+    "USCustomSSNRecognizer",
+    "EUDebitCardRecognizer",
+    "EU_IBANRecognizer",
+    "EUVATRecognizer",
+    "SwedenIBANRecognizer",
+    "SwedenBICSwiftRecognizer",
+    "SwedenPassportRecognizer",
+    "SwedenVATRecognizer",
+    "CanadaPIPEDARecognizer",
+    "VisaCreditCardRecognizer",
+    "CreditCardRecognizer",
+    "DatotelCreditDebitCardRecognizer",
+    "BFSInvestCustomAccountRecognizer",
+    "BGFinincCustomWordlistRecognizer",
+    "HIPAAHITECHMEDIUMRecognizer",
     
 ]

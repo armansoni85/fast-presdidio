@@ -28,7 +28,7 @@ class WashingtonStateRecognizer(PatternRecognizer):
             Pattern("Washington Driver's License", self.WASHINGTON_DL_PATTERN, 0.8)
         ]
         super().__init__(
-            supported_entity="WASB6043",
+            supported_entity="US_WASB6043",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

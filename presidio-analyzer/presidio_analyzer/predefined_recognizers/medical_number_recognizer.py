@@ -10,17 +10,17 @@ class MedicalNumberRecognizer(PatternRecognizer):
     """
 
     PATTERNS = [
-        Pattern(
-            name="NPI_pattern",
-            regex="(NPI)[0-9]{10}",
-            score=0.8,
-        ),
-        Pattern(
-            name="OPNI_pattern",
-            regex="(OPNI)[0-9]{10}",
-            score=0.8,
-        )
-    ]
+            Pattern(
+                name="NPI_pattern",
+                regex=r"\bNPI[0-9]{10}\b",  # Matches 'NPI' followed by 10 digits
+                score=1.0,  # High confidence
+            ),
+            Pattern(
+                name="OPNI_pattern",
+                regex=r"\bOPNI[0-9]{10}\b",  # Matches 'OPNI' followed by 10 digits
+                score=1.0,  # High confidence
+            )
+        ]
 
     def __init__(
         self,

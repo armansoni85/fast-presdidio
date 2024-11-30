@@ -28,7 +28,7 @@ class LouisianaRecognizer(PatternRecognizer):
             Pattern("Louisiana Driver's License", self.LA_DL_PATTERN, 0.8)
         ]
         super().__init__(
-            supported_entity="LASB205",
+            supported_entity="US_LASB205",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

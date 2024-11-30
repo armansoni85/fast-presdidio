@@ -28,7 +28,7 @@ class MinnesotaRecognizer(PatternRecognizer):
             Pattern("CCN Track Data", self.CCN_TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="HF2121",
+            supported_entity="US_HF2121",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

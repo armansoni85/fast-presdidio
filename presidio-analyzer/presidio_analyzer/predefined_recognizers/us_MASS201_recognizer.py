@@ -29,7 +29,7 @@ class MassachusettsDataRecognizer(PatternRecognizer):
             Pattern("Massachusetts Driver's License", self.MA_DRIVER_LICENSE_PATTERN, 0.8)
         ]
         super().__init__(
-            supported_entity="MASS201",
+            supported_entity="US_MASS201",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

@@ -46,7 +46,7 @@ class Server:
         @self.app.route("/health")
         def health() -> str:
             """Return basic health probe result."""
-            return "Presidio Analyzer service is up"
+            return "Presidio Analyzer service is up"        
 
         @self.app.route("/analyze", methods=["POST"])
         def analyze() -> Tuple[str, int]:
@@ -197,3 +197,8 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", DEFAULT_PORT))
     server = Server()
     server.app.run(host="0.0.0.0", port=port)
+
+
+# Add this to expose the Flask app for WSGI
+server = Server()
+app = server.app

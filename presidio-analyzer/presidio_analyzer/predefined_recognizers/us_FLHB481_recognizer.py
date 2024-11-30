@@ -28,7 +28,7 @@ class FLHB481Recognizer(PatternRecognizer):
             Pattern("Florida Driver's License", self.FLORIDA_DL_PATTERN, 0.8)
         ]
         super().__init__(
-            supported_entity="FLHB481",
+            supported_entity="US_FLHB481",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

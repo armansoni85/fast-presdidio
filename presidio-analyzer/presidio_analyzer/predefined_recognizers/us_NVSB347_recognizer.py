@@ -29,7 +29,7 @@ class NevadaRecognizer(PatternRecognizer):
             Pattern("Nevada Credit Card Track Data", self.NEVADA_CC_TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="NVSB347",
+            supported_entity="US_NVSB347",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

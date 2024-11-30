@@ -28,7 +28,7 @@ class IdahoSB1374Recognizer(PatternRecognizer):
             Pattern("Idaho Driver's License", self.IDAHO_DL_PATTERN, 0.8),
         ]
         super().__init__(
-            supported_entity="IDSB1374",
+            supported_entity="US_IDSB1374",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

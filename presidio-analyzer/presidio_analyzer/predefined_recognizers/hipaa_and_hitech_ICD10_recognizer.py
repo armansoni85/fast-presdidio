@@ -4,7 +4,7 @@ import os
 from presidio_analyzer import Pattern, PatternRecognizer
 from typing import List
 
-base_path = '/home/arman/Client/Eric/Presidio_web-main/presidio-analyzer/data'
+base_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data'
 
 def load_icd10_data() -> List[Pattern]:
     """Load ICD-10 data from the Excel file and create regex patterns."""

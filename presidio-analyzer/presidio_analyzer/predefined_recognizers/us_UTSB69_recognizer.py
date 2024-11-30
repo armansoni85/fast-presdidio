@@ -30,7 +30,7 @@ class UtahPolicyRecognizer(PatternRecognizer):
             Pattern("Utah Driver's License", self.UTAH_DL_PATTERN, 0.85)
         ]
         super().__init__(
-            supported_entity="UTSB69",
+            supported_entity="US_UTSB69",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language

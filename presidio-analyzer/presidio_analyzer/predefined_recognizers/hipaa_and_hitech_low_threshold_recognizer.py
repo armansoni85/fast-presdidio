@@ -88,7 +88,7 @@ class LowThresholdHIPAARecognizer(PatternRecognizer):
         Load ICD-9 patterns lazily from a CSV file.
         """
         icd9_patterns = []
-        base_file_path = '/home/arman/Client/Eric/Presidio_web-main/presidio-analyzer/data/'
+        base_file_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data/'
         icd9_file_path = os.path.join(base_file_path, 'ValidICD9-Jan2024.csv')
 
         # Read ICD-9 data from CSV file
@@ -110,7 +110,7 @@ class LowThresholdHIPAARecognizer(PatternRecognizer):
         Load ICD-10 patterns lazily from a CSV file.
         """
         icd10_patterns = []
-        base_file_path = '/home/arman/Client/Eric/Presidio_web-main/presidio-analyzer/data/'
+        base_file_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data/'
         icd10_file_path = os.path.join(base_file_path, 'ValidICD10-Jan2024.csv')
 
         # Read ICD-10 data from CSV file

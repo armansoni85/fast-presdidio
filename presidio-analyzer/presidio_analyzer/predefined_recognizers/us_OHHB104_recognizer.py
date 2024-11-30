@@ -29,7 +29,7 @@ class OhioDataRecognizer(PatternRecognizer):
             Pattern("Credit Card Track Data", self.CCN_TRACK_DATA_PATTERN, 0.95)
         ]
         super().__init__(
-            supported_entity="OHHB104",
+            supported_entity="US_OHHB104",
             patterns=patterns,
             context=self.CONTEXT_TERMS,
             supported_language=supported_language
