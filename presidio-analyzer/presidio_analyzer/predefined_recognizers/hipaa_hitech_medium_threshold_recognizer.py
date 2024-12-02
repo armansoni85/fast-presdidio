@@ -18,7 +18,7 @@ class HIPAAHITECHMEDIUMRecognizer(PatternRecognizer):
         context: Optional[List[str]] = None,
         supported_language: str = "en",
         supported_entity: str = "HIPAA_HITECH_MEDIUM",
-        base_file_path: str = '/home/asoni/web/presidio_celery/presidio-analyzer/data/',
+        base_file_path: str = '/usr/share/data/',
     ):
         self.base_file_path = base_file_path
 
@@ -131,7 +131,7 @@ class HIPAAHITECHMEDIUMRecognizer(PatternRecognizer):
         patterns = []
 
         # Load drugs from JSON file
-        drug_file_path = os.path.join(self.base_file_path, 'drug.json')
+        drug_file_path = os.path.join(self.base_file_path, 'Drugs.json')
         with open(drug_file_path, 'r') as file:
             drugs = json.load(file)
             for drug in drugs:

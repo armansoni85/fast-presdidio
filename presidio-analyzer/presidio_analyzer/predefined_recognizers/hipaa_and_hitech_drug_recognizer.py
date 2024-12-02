@@ -3,7 +3,7 @@ import os
 from presidio_analyzer import Pattern, PatternRecognizer
 from typing import List
 
-base_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data'
+base_path = '/usr/share/data'
 
 def load_data_lazy(filename, loader_function):
     """Load data lazily, only when needed."""

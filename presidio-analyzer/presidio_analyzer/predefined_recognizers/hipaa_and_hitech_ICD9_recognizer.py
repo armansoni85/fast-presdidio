@@ -4,7 +4,7 @@ import re
 from presidio_analyzer import Pattern, PatternRecognizer
 from typing import List
 
-base_path = '/home/asoni/web/presidio_celery/presidio-analyzer/data'  # Update this path to the actual location of the Excel file
+base_path = '/usr/share/data'  # Update this path to the actual location of the Excel file
 
 # Load ICD-9 data from Excel file
 def load_icd9_data() -> List[Pattern]:

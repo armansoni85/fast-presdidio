@@ -5,6 +5,7 @@ import logging
 
 logger = logging.getLogger("presidio-analyzer")
 
+
 class SpainPassportRecognizer(PatternRecognizer):
     logger.info("Initializing Spain Passport Recognizer...")
 
@@ -12,9 +13,19 @@ class SpainPassportRecognizer(PatternRecognizer):
     PATTERNS = [
         Pattern(
             "Spain Passport Number - Low Confidence",
-            r"\b[A-Za-z0-9]{8,9}\b",  # 8-9 alphanumeric characters
+            r"^[A-Za-z0-9]{8,9}$",  # 8-9 alphanumeric characters
             0.4  # Initial confidence score for low confidence match
         ),
+        Pattern(
+            "Spain Passport Number - Low Confidence",
+            r"\b[A-Z]{2}[0-9]{6}\b",  # 8-9 alphanumeric characters
+            1.0  # Initial confidence score for low confidence match
+        ),
+        Pattern(
+            "Spain Passport Number - Low Confidence",
+            r"\b[A-Z]{2}-[0-9]{6}\b",  # 8-9 alphanumeric characters
+            1.0  # Initial confidence score for low confidence match
+        )
     ]
 
     # Context keywords related to Spain passport
@@ -56,11 +67,12 @@ class SpainPassportRecognizer(PatternRecognizer):
             has_date_keyword = any(date_kw in lower_text for date_kw in self.DATE_KEYWORDS)
             has_date_pattern = re.search(self.DATE_PATTERN, text) is not None
 
+            # Adjust confidence based on criteria
             if has_keyword and (has_date_keyword or has_date_pattern):
-                result.score = min(result.score + 0.6, 1.0)  # High confidence
+                result.score = 1.0  # High confidence
             elif has_keyword:
-                result.score = min(result.score + 0.4, 1.0)  # Medium confidence
+                result.score = 0.7  # Medium confidence
             else:
-                result.score = result.score  # Low confidence (default)
+                result.score = 0.4  # Low confidence (default from PATTERNS)
 
         return results

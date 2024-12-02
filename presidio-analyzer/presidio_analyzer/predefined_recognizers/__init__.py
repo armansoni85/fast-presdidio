@@ -75,7 +75,7 @@ from .all_credit_card_number_recognizer import AllCreditCardNumberRecognizer
 from .cc_numbers_Issuer_recognizer import CreditCardIssuerRecognizer
 from .cc_track_data_attachments_recognizer import CCTrackDataRecognizer
 from .us_driving_license_number_recognizer import USDriversLicenseRecognizer
-from .italy_BIC_swift_number_recognizer import ItalyBICSwiftRecognizer
+# from .italy_BIC_swift_number_recognizer import ItalyBICSwiftRecognizer
 from .us_PCI_DSS_recognizer import PCI_DSS_CreditCardAndTrackDataRecognizer
 from .us_AZSB1338_recognizer import US_AZSB1338Recognizer
 from .ca_CASB1386_recognizer import CASB1386Recognizer
@@ -139,6 +139,7 @@ from .credit_debit_card_numbers_recognizer import DatotelCreditDebitCardRecogniz
 from .bsfinvest_custom_account_numbers_recognizer import BFSInvestCustomAccountRecognizer
 from .custom_BGFininc_wordlist_body_recognizer import BGFinincCustomWordlistRecognizer
 from .hipaa_hitech_medium_threshold_recognizer import HIPAAHITECHMEDIUMRecognizer
+from .dob_text_recognizer import DOBRecognizer
 
 
 NLP_RECOGNIZERS = {
@@ -221,7 +222,7 @@ __all__ = [
     "CreditCardIssuerRecognizer",
     "CCTrackDataRecognizer",
     "USDriversLicenseRecognizer",
-    "ItalyBICSwiftRecognizer",
+    # "ItalyBICSwiftRecognizer",
     "PCI_DSS_CreditCardAndTrackDataRecognizer",
     "US_AZSB1338Recognizer",
     "CASB1386Recognizer",
@@ -286,5 +287,6 @@ __all__ = [
     "BFSInvestCustomAccountRecognizer",
     "BGFinincCustomWordlistRecognizer",
     "HIPAAHITECHMEDIUMRecognizer",
+    "DOBRecognizer",
     
 ]

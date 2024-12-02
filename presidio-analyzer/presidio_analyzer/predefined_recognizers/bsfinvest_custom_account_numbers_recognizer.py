@@ -14,7 +14,7 @@ class BFSInvestCustomAccountRecognizer(PatternRecognizer):
         context: Optional[List[str]] = None,
         supported_language: str = "en",
         supported_entity: str = "BFSInvest_CUSTOM_ACCOUNT",
-        account_list_file: str = "/home/asoni/web/presidio_celery/presidio-analyzer/data/bgf_custom_acc.txt"
+        account_list_file: str = "/usr/share/data/bgf_custom_acc.txt"
     ):
         # Load the custom account numbers from the file
         self.account_numbers = self._load_account_numbers(account_list_file)

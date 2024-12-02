@@ -83,7 +83,7 @@ from presidio_analyzer.predefined_recognizers import (
     CreditCardIssuerRecognizer,
     CCTrackDataRecognizer,
     USDriversLicenseRecognizer,
-    ItalyBICSwiftRecognizer,
+    # ItalyBICSwiftRecognizer,
     PCI_DSS_CreditCardAndTrackDataRecognizer,
     US_AZSB1338Recognizer,
     CASB1386Recognizer,
@@ -148,6 +148,7 @@ from presidio_analyzer.predefined_recognizers import (
     BFSInvestCustomAccountRecognizer,
     BGFinincCustomWordlistRecognizer,
     HIPAAHITECHMEDIUMRecognizer,
+    DOBRecognizer,
 )
 
 logger = logging.getLogger("presidio-analyzer")
@@ -243,7 +244,7 @@ class RecognizerRegistry:
                 CreditCardIssuerRecognizer,
                 CCTrackDataRecognizer,
                 USDriversLicenseRecognizer,
-                ItalyBICSwiftRecognizer,
+                # ItalyBICSwiftRecognizer,
                 PCI_DSS_CreditCardAndTrackDataRecognizer,
                 US_AZSB1338Recognizer,
                 CASB1386Recognizer,
@@ -309,6 +310,7 @@ class RecognizerRegistry:
                 BFSInvestCustomAccountRecognizer,
                 BGFinincCustomWordlistRecognizer,
                 HIPAAHITECHMEDIUMRecognizer,
+                DOBRecognizer,
                 
             ],
             "es": [EsNifRecognizer],
