@@ -20,6 +20,19 @@ class ItalyFiscalCodeRecognizer(PatternRecognizer):
             r"^([B-DF-HJ-NP-TV-Z]{3})([B-DF-HJ-NP-TV-Z]{3})(\d{2})([A-EHLMPR-T])(\d{2})(\d{4})(\d)$",
             0.7,  # Initial confidence score for the pattern match
         ),
+        Pattern(
+            "Fiscal Code",
+            (
+                r"(?i)((?:[A-Z][AEIOU][AEIOUX]|[AEIOU]X{2}"
+                r"|[B-DF-HJ-NP-TV-Z]{2}[A-Z]){2}"
+                r"(?:[\dLMNP-V]{2}(?:[A-EHLMPR-T](?:[04LQ][1-9MNP-V]|[15MR][\dLMNP-V]"
+                r"|[26NS][0-8LMNP-U])|[DHPS][37PT][0L]|[ACELMRT][37PT][01LM]"
+                r"|[AC-EHLMPR-T][26NS][9V])|(?:[02468LNQSU][048LQU]"
+                r"|[13579MPRTV][26NS])B[26NS][9V])(?:[A-MZ][1-9MNP-V][\dLMNP-V]{2}"
+                r"|[A-M][0L](?:[1-9MNP-V][\dLMNP-V]|[0L][1-9MNP-V]))[A-Z])"
+            ),
+            0.3,
+        ),
     ]
 
     # Context keywords for Italy fiscal codes

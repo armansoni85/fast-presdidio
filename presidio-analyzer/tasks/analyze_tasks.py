@@ -1,7 +1,8 @@
-from celery import Celery
+from celery import Celery, states
 from presidio_analyzer import AnalyzerEngine, AnalyzerRequest
 import json
 from typing import List
+import traceback
 
 celery = Celery("presidio", broker="redis://localhost:6379", backend="redis://localhost:6379")
 
@@ -37,7 +38,13 @@ def analyze_task(self, req_data: dict):
         # Return the deserialized result (list of dictionaries)
         return result
     
-    except Exception as e:
-        self.update_state(state="FAILURE", meta={'error': str(e)})
-        raise e
-
+    except Exception as ex:
+        # Update task state with detailed error information
+        self.update_state(
+            state=states.FAILURE,
+            meta={
+                'exc_type': type(ex).__name__,
+                'exc_message': traceback.format_exc().split('\n')
+            }
+        )
+        raise ex

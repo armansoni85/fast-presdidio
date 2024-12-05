@@ -15,6 +15,7 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="American Express (high)", regex=r'\b3[47]\d{13}\b', score=1.0),
             Pattern(name="American Express (medium_high)", regex=r'\b3[47]\d{2} \d{6} \d{5}\b', score=0.8),
             Pattern(name="American Express (medium)", regex=r'\b3[47]\d{2} \d{6} \d{5}\b', score=0.6),
+            Pattern(name="American Express", regex=r'\b3[47]\d{13}\b', score=1.0),
         ],
         'China UnionPay': [
             Pattern(name="China UnionPay (high)", regex=r'\b622\d{13,16}\b', score=1.0),
@@ -26,6 +27,7 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="China UnionPay (high)", regex=r'\b601428\d{10}\b', score=1.0),
             Pattern(name="China UnionPay (high)", regex=r'\b603367\d{10}\b', score=1.0),
             Pattern(name="China UnionPay (high)", regex=r'\b603694\d{10}\b', score=1.0),
+            Pattern(name="China UnionPay", regex=r'\b62\d{14,17}\b', score=1.0),
         ],
         'Diner\'s Club': [
             Pattern(name="Diner's Club (high)", regex=r'\b30[0-5]\d-\d{6}-\d{4}\b', score=1.0),
@@ -34,6 +36,7 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{2}-\d{6}-\d{4}\b', score=1.0),
             Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{2} \d{6} \d{4}\b', score=1.0),
             Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{12}\b', score=1.0),
+            Pattern(name="Diner's Club", regex=r'\b3(?:0[0-5]|[68]\d)\d{11}\b', score=1.0),
         ],
         'Discover': [
             Pattern(name="Discover (high)", regex=r'\b6011-\d{4}-\d{4}-\d{4}\b', score=1.0),
@@ -45,6 +48,7 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="Discover (high)", regex=r'\b65\d{2}-\d{4}-\d{4}-\d{4}\b', score=1.0),
             Pattern(name="Discover (high)", regex=r'\b65\d{2} \d{4} \d{4} \d{4}\b', score=1.0),
             Pattern(name="Discover (high)", regex=r'\b65\d{14}\b', score=1.0),
+            Pattern(name="Discover", regex=r'\b6(?:011|5\d{2}|4[4-9]\d)\d{12}\b', score=1.0),
         ],
         'JCB': [
             Pattern(name="JCB (high)", regex=r'\b352[89]-\d{4}-\d{4}-\d{4}\b', score=1.0),
@@ -53,6 +57,7 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="JCB (high)", regex=r'\b35[3-8]\d-\d{4}-\d{4}-\d{4}\b', score=1.0),
             Pattern(name="JCB (high)", regex=r'\b35[3-8]\d \d{4} \d{4} \d{4}\b', score=1.0),
             Pattern(name="JCB (high)", regex=r'\b35[3-8]\d{14}\b', score=1.0),
+            Pattern(name="JCB", regex=r'\b35[2-8]\d{12}\b', score=1.0),
         ],
         'Kohl\'s': [
             Pattern(name="Kohl's (high)", regex=r'\b(4391|4392|4393|4394|4395|4396|4397|4398|4399)-\d{4}-\d{4}-\d{4}\b', score=1.0),
@@ -64,12 +69,17 @@ class AllCreditCardNumberRecognizer(PatternRecognizer):
             Pattern(name="Mastercard (high)", regex=r'\b5[1-5] \d{4} \d{4} \d{4}\b', score=1.0),
             Pattern(name="Mastercard (high)", regex=r'\b5[1-5]\d{15}\b', score=1.0),
             Pattern(name="Mastercard (high)", regex=r'\b2[2-7]\d{14}\b', score=1.0),
+            Pattern(name="Mastercard", regex=r'\b5[1-5]\d{14}\b|\b2[2-7]\d{14}\b', score=1.0),
         ],
         'VISA': [
             Pattern(name="VISA (high)", regex=r'\b4\d{3}-\d{4}-\d{4}-\d{4}\b', score=1.0),
             Pattern(name="VISA (high)", regex=r'\b4\d{12}\d{4}\b', score=1.0),
             Pattern(name="VISA (medium_high)", regex=r'\b4\d{3} \d{4} \d{4} \d{4}\b', score=0.8),
             Pattern(name="VISA (medium)", regex=r'\b4\d{3} \d{4} \d{4}\b', score=0.6),
+            Pattern(name="VISA", regex=r'\b4\d{12}(?:\d{3})?\b', score=1.0),
+        ],
+        'Generic Credit Card': [
+            Pattern(name="Generic Credit Card", regex=r'\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|3(?:0[0-5]|[68][0-9])[0-9]{11}|6(?:011|5[0-9]{2})[0-9]{12}|(?:2131|1800|35\d{3})\d{11})\b', score=0.8),
         ]
     }
 

@@ -38,7 +38,7 @@ class CreditCardRecognizer(PatternRecognizer):
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
         supported_language: str = "en",  # Supports English
-        supported_entity: str = "CREDIT_CARD",
+        supported_entity: str = "45_67_CREDIT_CARD",
     ):
         patterns = patterns if patterns else self.PATTERNS
         context = context if context else self.CONTEXT

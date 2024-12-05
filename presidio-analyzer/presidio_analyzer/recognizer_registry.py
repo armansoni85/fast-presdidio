@@ -143,7 +143,6 @@ from presidio_analyzer.predefined_recognizers import (
     SwedenVATRecognizer,
     CanadaPIPEDARecognizer,
     VisaCreditCardRecognizer,
-    CreditCardRecognizer,
     DatotelCreditDebitCardRecognizer,
     BFSInvestCustomAccountRecognizer,
     BGFinincCustomWordlistRecognizer,
@@ -323,7 +322,6 @@ class RecognizerRegistry:
             ],
             "pl": [PlPeselRecognizer],
             "ALL": [
-                CreditCardRecognizer,
                 CryptoRecognizer,
                 DateRecognizer,
                 EmailRecognizer,
