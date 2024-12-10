@@ -8,6 +8,7 @@ from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 from typing import List
 from concurrent.futures import ThreadPoolExecutor
 import re
+from .config import cache_enabled  # Import cache_enabled from config.py
 
 # Configure the logger
 logger = logging.getLogger("presidio-analyzer.ICD10Recognizer")
@@ -29,7 +30,7 @@ _cached_patterns = None
 def load_preprocessed_patterns() -> List[Pattern]:
     """Load preprocessed ICD-10 regex patterns from a file."""
     global _cached_patterns
-    if _cached_patterns is not None:
+    if cache_enabled and _cached_patterns is not None:
         logger.debug("Using cached patterns.")
         return _cached_patterns
 
@@ -38,7 +39,8 @@ def load_preprocessed_patterns() -> List[Pattern]:
         with open(preprocessed_patterns_file, 'rb') as f:
             patterns = pickle.load(f)
         logger.info(f"Loaded preprocessed patterns in {time.time() - start_time:.4f} seconds.")
-        _cached_patterns = patterns
+        if cache_enabled:
+            _cached_patterns = patterns
         return patterns
     except Exception as e:
         logger.error(f"Failed to load preprocessed patterns: {e}")
@@ -96,10 +98,10 @@ def create_patterns_parallel(icd10_df: pd.DataFrame) -> List[Pattern]:
 
 def load_icd10_data() -> List[Pattern]:
     """Load ICD-10 regex patterns, either from preprocessed file or by preprocessing."""
-    if os.path.exists(preprocessed_patterns_file):
+    if os.path.exists(preprocessed_patterns_file) and cache_enabled:
         return load_preprocessed_patterns()
     else:
-        logger.info("Preprocessed patterns not found. Preprocessing now...")
+        logger.info("Preprocessed patterns not found or cache disabled. Preprocessing now...")
         preprocess_and_save_patterns()
         return load_preprocessed_patterns()
 
