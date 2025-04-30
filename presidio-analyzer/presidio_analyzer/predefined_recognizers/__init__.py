@@ -140,7 +140,8 @@ from .bsfinvest_custom_account_numbers_recognizer import BFSInvestCustomAccountR
 from .custom_BGFininc_wordlist_body_recognizer import BGFinincCustomWordlistRecognizer
 from .hipaa_hitech_medium_threshold_recognizer import HIPAAHITECHMEDIUMRecognizer
 from .dob_text_recognizer import DOBRecognizer
-
+from .npi_recognizer import NPIRecognizer
+from .hipaareg_recognizer import HipaaRegRecognizer
 
 NLP_RECOGNIZERS = {
     "spacy": SpacyRecognizer,
@@ -288,5 +289,7 @@ __all__ = [
     "BGFinincCustomWordlistRecognizer",
     "HIPAAHITECHMEDIUMRecognizer",
     "DOBRecognizer",
+    "NPIRecognizer",
+    "HipaaRegRecognizer",
     
 ]

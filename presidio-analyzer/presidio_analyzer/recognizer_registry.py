@@ -148,6 +148,8 @@ from presidio_analyzer.predefined_recognizers import (
     BGFinincCustomWordlistRecognizer,
     HIPAAHITECHMEDIUMRecognizer,
     DOBRecognizer,
+    NPIRecognizer,
+    HipaaRegRecognizer,
 )
 
 logger = logging.getLogger("presidio-analyzer")
@@ -310,6 +312,8 @@ class RecognizerRegistry:
                 BGFinincCustomWordlistRecognizer,
                 HIPAAHITECHMEDIUMRecognizer,
                 DOBRecognizer,
+                NPIRecognizer,
+                HipaaRegRecognizer,
                 
             ],
             "es": [EsNifRecognizer],
