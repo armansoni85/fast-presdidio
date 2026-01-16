@@ -8,28 +8,27 @@ logger = logging.getLogger("presidio-analyzer")
 class SpainDNIRecognizer(PatternRecognizer):
     logger.info("Initializing Spain DNI Recognizer...")
 
-    # Define patterns for Spain DNI
-    # Format: 8 digits followed by a letter (checksum character)
     PATTERNS = [
         Pattern(
-            "Spain DNI - High Confidence",
-            r"\b\d{8}[A-HJ-NP-TV-Z]\b",  # DNI: 8 digits followed by one checksum letter
-            0.7  # Initial confidence score
-        ),
+            "Spain DNI - Flexible Format",
+            r"\b\d{8}[-\s]?[A-HJ-NP-TV-Z]\b",
+            0.7  # Base confidence
+        )
     ]
 
-    # Context keywords for Spain DNI in both Spanish and English
     CONTEXT = [
-        "DNI", "Documento Nacional de Identidad", "national ID", 
-        "identificación nacional", "número de identificación", 
-        "identification number", "national identification"
+        "DNI", "Documento Nacional de Identidad", "national ID",
+        "identificación nacional", "número de identificación",
+        "identification number", "national identification",
+        "Spain ID", "Spanish ID", "ID Nacional", "Número de DNI",
+        "identidad", "identificador personal", "identificación personal"
     ]
 
     def __init__(
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "es",  # Supports Spanish and English
+        supported_language: str = "es",
         supported_entity: str = "SPAIN_DNI",
     ):
         patterns = patterns if patterns else self.PATTERNS
@@ -46,29 +45,25 @@ class SpainDNIRecognizer(PatternRecognizer):
     ) -> List[RecognizerResult]:
         results = super().analyze(text, entities, nlp_artifacts)
         for result in results:
-            # Apply checksum validation for the DNI
-            dni = text[result.start:result.end]
+            dni = text[result.start:result.end].replace("-", "").replace(" ", "")
             if self._validate_dni_checksum(dni):
                 result.score = self._adjust_score_based_on_context(text, result)
             else:
-                result.score = 0.0  # Set confidence to 0 if checksum fails
+                result.score = 0.0
         return results
 
     def _validate_dni_checksum(self, dni: str) -> bool:
-        """ Validate the DNI checksum. """
-        dni_number = dni[:-1]  # Extract the 8 digits
-        dni_letter = dni[-1]   # Extract the checksum letter
-        valid_letters = "TRWAGMYFPDXBNJZSQVHLCKE"
-        
-        # DNI letter is based on a mod 23 operation of the digits
         try:
+            dni_number = dni[:-1]
+            dni_letter = dni[-1].upper()
+            valid_letters = "TRWAGMYFPDXBNJZSQVHLCKE"
             mod_value = int(dni_number) % 23
             return valid_letters[mod_value] == dni_letter
         except ValueError:
             return False
 
     def _adjust_score_based_on_context(self, text: str, result: RecognizerResult) -> float:
-        """ Adjust the score based on the presence of context keywords. """
         if any(keyword.lower() in text.lower() for keyword in self.CONTEXT):
-            return min(result.score + 0.3, 1.0)  # High confidence if context is present
-        return result.score  # Medium confidence if no context is found
+            return min(result.score + 0.3, 1.0)
+        return result.score
+

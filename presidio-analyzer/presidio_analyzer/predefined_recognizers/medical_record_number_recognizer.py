@@ -1,30 +1,22 @@
 from typing import Optional, List
-from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult, EntityRecognizer
-
+from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
+import re
 
 class MedicalRecordNumberRecognizer(PatternRecognizer):
     """
-    Recognizes Medical Record Numbers (MRN).
-
-    This recognizer identifies MRNs by searching for phrases such as
-    "Medical Record Number", "Person Number", or "MRN" (not case-sensitive)
-    followed by a 6-digit number within close proximity.
-
-    :param patterns: List of patterns to be used by this recognizer
-    :param context: List of context words to increase confidence in detection
-    :param supported_language: Language this recognizer supports
-    :param supported_entity: The entity this recognizer can detect
+    Recognizes Medical Record Numbers (MRN) and scores them based on context and validity.
+    Allows flexible separators (space, dash, colon) after keywords.
     """
 
     PATTERNS = [
         Pattern(
             "MRN with context",
-            r"(?:(Medical\sRecord\sNumber|Person\sNumber|MRN)\s[0-9]{6})",
-            0.9,  # Higher confidence when context is directly matched
+            r"(?:(Medical\sRecord\sNumber|Person\sNumber|MRN)[\s:-]+[0-9]{6})",
+            0.9,
         ),
         Pattern(
             "MRN without context",
-            r"\b[0-9]{6}\b",  # MRN without context has a lower confidence
+            r"\b[0-9]{6}\b",
             0.5,
         ),
     ]
@@ -51,12 +43,44 @@ class MedicalRecordNumberRecognizer(PatternRecognizer):
             supported_language=supported_language,
         )
 
-    def enhance_pattern_result(self, text: str, pattern_result: RecognizerResult) -> Optional[RecognizerResult]:
+    def _is_valid_mrn(self, mrn: str) -> bool:
         """
-        Enhance result confidence based on the proximity of context words.
+        For testing: any 6-digit number is considered valid.
         """
-        for context_word in self.CONTEXT:
-            if context_word.lower() in text[max(0, pattern_result.start-20):pattern_result.end+20].lower():
-                pattern_result.score += 0.1  # Boost score if context is nearby
-                pattern_result.score = min(pattern_result.score, 1.0)  # Cap at 1.0
+        return mrn.isdigit() and len(mrn) == 6
+
+    def enhance_pattern_result(
+        self, text: str, pattern_result: RecognizerResult
+    ) -> Optional[RecognizerResult]:
+        """
+        Adjust the score based on context presence and MRN validity.
+        """
+
+        entity_text = text[pattern_result.start:pattern_result.end]
+
+        # Extract just the 6-digit number
+        mrn_match = re.search(r"\b[0-9]{6}\b", entity_text)
+        mrn = mrn_match.group(0) if mrn_match else None
+
+        # Check for context words within a 50-character window
+        context_window = text[max(0, pattern_result.start-50):pattern_result.end+50].lower()
+        has_context = any(ctx in context_window for ctx in self.CONTEXT)
+
+        if mrn:
+            is_valid = self._is_valid_mrn(mrn)
+
+            if has_context and not is_valid:
+                # Case 1: keywords + incorrect MRN
+                pattern_result.score = min(pattern_result.score, 0.6)
+            elif not has_context and is_valid:
+                # Case 2: no keywords + correct MRN
+                pattern_result.score = max(pattern_result.score, 0.75)
+            elif has_context and is_valid:
+                # Case 3: keywords + correct MRN
+                pattern_result.score = max(pattern_result.score, 0.9)
+
+        # Cap at 1.0
+        pattern_result.score = min(pattern_result.score, 1.0)
+
         return pattern_result
+

@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 import logging
 import re
@@ -6,24 +6,48 @@ import re
 logger = logging.getLogger("presidio-analyzer")
 
 class NewZealandHealthNumberRecognizer(PatternRecognizer):
-    # Define patterns for both old and new formats
+    # Define patterns with clear names
     PATTERNS = [
-        # Old format: 3 letters (A-H, J-N, P-Z) + 4 digits
         Pattern(
-            "NZ Health Number - Old Format", 
-            r"\b[A-HJ-NP-Z]{3}\d{4}\b",  # Regex for old format (3 letters + 4 digits)
-            0.5  # Medium confidence base score
+            "NZ_Health_Number_Old",
+            r"(?i)\b[A-HJ-NP-Z]{3}\d{4}\b",
+            0.4
         ),
-        # New format: 3 letters (A-H, J-N, P-Z) + 2 digits + 1 letter + 1 digit
         Pattern(
-            "NZ Health Number - New Format", 
-            r"\b[A-HJ-NP-Z]{3}\d{2}[A-HJ-NP-Z]\d\b",  # Regex for new format (3 letters + 2 digits + 1 letter + 1 digit)
-            0.5  # Medium confidence base score
+            "NZ_Health_Number_New",
+            r"(?i)\b[A-HJ-NP-Z]{3}\d{2}[A-HJ-NP-Z]\d\b",
+            0.6
+        ),
+        Pattern(
+            "HPI_Number_Format",
+            r"(?i)\b[A-HJ-NP-Z]{3}\d{4}\b",
+            0.4
+        ),
+        Pattern(
+            "HPI_CPN_Format",
+            r"(?i)\b\d{2,3}[A-HJ-NP-Z]{3,4}\b",
+            0.5
         )
     ]
 
-    # Context keywords for health numbers
-    CONTEXT = ["health number", "nhi number", "nhi", "ministry of health", "new zealand health number", "nz health number", "health id", "medical number", "medical record", "health system", "national health identifier"]
+    CONTEXT = [
+        # NHI context
+        "health number", "nhi number", "nhi", "national health index",
+        "ministry of health", "new zealand health number", "nz health number",
+        "health id", "medical number", "patient id", "medical record",
+        "health system", "national health identifier", "health index",
+        
+        # HPI context
+        "hpi", "health practitioner index", "practitioner number",
+        "doctor id", "nurse id", "health practitioner id", "provider id",
+        "practitioner identifier", "nurse identifier", "doctor identifier",
+        "health professional", "medical practitioner", "clinician id",
+        "healthcare provider", "practitioner index",
+        
+        # HPI-CPN specific
+        "hpi-cpn", "cpn", "common person number", "common person identifier",
+        "health provider index", "te whatu ora", "hpi number", "cpi"
+    ]
 
     def __init__(
         self,
@@ -44,63 +68,125 @@ class NewZealandHealthNumberRecognizer(PatternRecognizer):
     def analyze(
         self, text: str, entities: List[str], nlp_artifacts=None
     ) -> List[RecognizerResult]:
-        logger.info(f"Analyzing text for New Zealand Health Number: {text}")
-        results = super().analyze(text, entities, nlp_artifacts)
+        # First get base results
+        base_results = super().analyze(text, entities, nlp_artifacts)
+        enhanced_results = []
         
-        for result in results:
+        # Create mapping from pattern regex to pattern name
+        pattern_mapping = {pattern.regex: pattern.name for pattern in self.patterns}
+        
+        # Precompute context presence
+        lower_text = text.lower()
+        context_present = any(keyword in lower_text for keyword in self.CONTEXT)
+
+        # Process each result
+        for result in base_results:
             number = text[result.start:result.end]
-            logger.debug(f"Detected Health Number: {number}")
-            if self._is_valid_checksum(number):
-                logger.info(f"Checksum valid for health number: {number}")
-                result.score = 0.7  # Medium confidence if checksum passes
-                if any(keyword in text.lower() for keyword in self.CONTEXT):
-                    logger.info(f"Context keywords found for health number: {number}, setting high confidence.")
-                    result.score = 1.0  # High confidence if context keywords are present
-            else:
-                logger.warning(f"Invalid checksum for health number: {number}")
-                result.score = 0.0  # Invalid number due to checksum failure
+            
+            # Initialize recognition metadata if needed
+            if result.recognition_metadata is None:
+                result.recognition_metadata = {}
+                
+            # Store original score
+            original_score = result.score
+            
+            # Identify pattern type using regex mapping
+            pattern_name = None
+            for regex, name in pattern_mapping.items():
+                if re.match(regex, number):
+                    pattern_name = name
+                    result.recognition_metadata["pattern_name"] = name
+                    break
+            
+            # Process based on pattern type
+            if pattern_name == "NZ_Health_Number_Old" or pattern_name == "NZ_Health_Number_New":
+                if self._is_valid_nhi_checksum(number):
+                    result.score = 0.7  # Valid NHI
+                    logger.info(f"Valid NHI checksum: {number}")
+                else:
+                    result.score = 0.1  # Invalid checksum
+                    logger.warning(f"Invalid NHI checksum: {number}")
+            
+            elif pattern_name == "HPI_Number_Format":
+                result.score = 0.5  # HPI base score
+                logger.info(f"HPI number detected: {number}")
+            
+            elif pattern_name == "HPI_CPN_Format":
+                if self._is_valid_cpn_format(number):
+                    result.score = 0.6  # Valid HPI-CPN
+                    logger.info(f"Valid HPI-CPN format: {number}")
+                else:
+                    result.score = 0.2  # Invalid format
+                    logger.warning(f"Invalid HPI-CPN format: {number}")
+            
+            # Apply context boost
+            if context_present:
+                new_score = min(result.score + 0.3, 1.0)
+                logger.info(f"Context boost for {number}: {result.score} -> {new_score}")
+                result.score = new_score
+            
+            enhanced_results.append(result)
+            
+        return enhanced_results
 
-        return results
-
-    def _is_valid_checksum(self, number: str) -> bool:
-        """
-        Validate the checksum for the given health number using Modulus 11.
-        The validation works for both old and new formats.
-        Reference: https://en.wikipedia.org/wiki/NHI_Number
-        """
-        logger.debug(f"Validating checksum for health number: {number}")
-        weights = [7, 6, 5, 4, 3, 2]  # Modulus 11 weights for the first 6 digits
-        letters_to_digits = {chr(i): i - 55 for i in range(65, 91) if chr(i) not in ['I', 'O']}  # A-Z to 1-9 mapping
-
+    def _is_valid_nhi_checksum(self, number: str) -> bool:
+        """Validate NHI checksum (both old and new formats)"""
+        weights = [7, 6, 5, 4, 3, 2]
+        letters_to_digits = {chr(i): i - 64 for i in range(65, 91) 
+                            if chr(i) not in ['I', 'O']}
+        
         try:
-            # OLD format: ABC1234 -> ABC are letters, 1234 are digits
-            # NEW format: DEF12G7 -> DEF are letters, 12 are digits, G is a letter, 7 is a digit
-            if len(number) == 7:  # Old format
-                logger.debug("Old format detected")
-                digits = [letters_to_digits[char.upper()] for char in number[:3]]  # Convert the first 3 letters
-                digits += [int(digit) for digit in number[3:7]]  # Add the last 4 digits
+            num_upper = number.upper()
             
-            elif len(number) == 8:  # New format
-                logger.debug("New format detected")
-                digits = [letters_to_digits[char.upper()] for char in number[:3]]  # Convert the first 3 letters
-                digits += [int(digit) for digit in number[3:5]]  # Add the 2 digits
-                digits.append(letters_to_digits[number[5].upper()])  # Convert the letter to a digit
-                digits.append(int(number[6]))  # Add the last check digit
-            
+            if len(num_upper) == 7:  # Old NHI
+                digits = [
+                    letters_to_digits[num_upper[0]],
+                    letters_to_digits[num_upper[1]],
+                    letters_to_digits[num_upper[2]],
+                    int(num_upper[3]), 
+                    int(num_upper[4]), 
+                    int(num_upper[5])
+                ]
+                provided_check = int(num_upper[6])
+                
+            elif len(num_upper) == 8:  # New NHI
+                digits = [
+                    letters_to_digits[num_upper[0]],
+                    letters_to_digits[num_upper[1]],
+                    letters_to_digits[num_upper[2]],
+                    int(num_upper[3]), 
+                    int(num_upper[4]),
+                    letters_to_digits[num_upper[5]]
+                ]
+                provided_check = int(num_upper[7])
+                
             else:
-                logger.error(f"Invalid format length for number: {number}")
                 return False
 
-            logger.debug(f"Digits after conversion: {digits}")
-
-            # Calculate the weighted sum of the digits
-            total_sum = sum(d * w for d, w in zip(digits[:6], weights))
-            logger.debug(f"Total sum for checksum: {total_sum}")
-
-            # Calculate Modulus 11
-            check_digit = digits[6]  # The last digit is the check digit
-            return (total_sum + check_digit) % 11 == 0  # Modulus 11 check
-
-        except (KeyError, ValueError) as e:
-            logger.error(f"Failed to calculate checksum for number: {number}, error: {e}")
+            total = sum(d * w for d, w in zip(digits, weights))
+            remainder = total % 11
+            check_digit = (11 - remainder) % 11
+            
+            if check_digit == 10:
+                return False
+                
+            return check_digit == provided_check
+            
+        except (KeyError, ValueError, IndexError):
             return False
+
+    def _is_valid_cpn_format(self, number: str) -> bool:
+        """Validate HPI-CPN format requirements"""
+        # Must be 6 characters total
+        if len(number) != 6:
+            return False
+            
+        # Check for invalid letters (I or O)
+        if re.search(r"[IOio]", number):
+            return False
+            
+        # Validate digit-letter structure
+        if not re.match(r"^\d{2,3}[A-HJ-NP-Z]{3,4}$", number, re.IGNORECASE):
+            return False
+            
+        return True

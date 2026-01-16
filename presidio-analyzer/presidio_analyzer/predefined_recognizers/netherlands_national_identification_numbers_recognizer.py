@@ -4,22 +4,23 @@ import logging
 import re
 
 logger = logging.getLogger("presidio-analyzer")
+logger.setLevel(logging.DEBUG)
 
 class NetherlandsNationalIDRecognizer(PatternRecognizer):
     logger.info("Initializing Netherlands National Identification Number Recognizer...")
 
-    # Define patterns for Netherlands National Identification Numbers (9 digits without spaces or delimiters)
+    # Pattern to match BSNs in different formats: 123456789, 123 456 789, 123-456-789
     PATTERNS = [
         Pattern(
             "Netherlands National ID - High Confidence",
-            r"\b[0-9]{9}\b",  # Pattern for exactly 9 digits
-            0.7  # Initial confidence score for the pattern match
+            r"\b\d{3}[- ]?\d{3}[- ]?\d{2,3}\b",  # Matches 8 or 9 digits with optional spaces or dashes
+            0.7
         )
     ]
 
     # Context keywords for National Identification Number
     CONTEXT = [
-        "burgerservicenummer", "national identification number", "bsn", 
+        "burgerservicenummer", "national identification number", "bsn",
         "national ID", "nummer", "ID number", "identificatienummer"
     ]
 
@@ -27,7 +28,7 @@ class NetherlandsNationalIDRecognizer(PatternRecognizer):
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "nl",  # Supports Dutch and English
+        supported_language: str = "nl",
         supported_entity: str = "NETHERLANDS_NATIONAL_ID",
     ):
         patterns = patterns if patterns else self.PATTERNS
@@ -44,38 +45,51 @@ class NetherlandsNationalIDRecognizer(PatternRecognizer):
     ) -> List[RecognizerResult]:
         logger.info(f"Analyzing text for Netherlands National ID: {text}")
         results = super().analyze(text, entities, nlp_artifacts)
+
         for result in results:
-            national_id = text[result.start:result.end]
-            logger.debug(f"Detected National ID: {national_id}, Confidence: {result.score}")
-            if self._is_valid_checksum(national_id):
-                logger.info(f"Checksum valid for National ID: {national_id}")
-                result.score = 0.7  # Medium confidence if checksum passes
-                if any(keyword in text.lower() for keyword in self.CONTEXT):
-                    logger.info(f"Context keywords found for National ID: {national_id}, setting high confidence.")
-                    result.score = 1.0  # High confidence if context keywords are present
+            national_id_raw = text[result.start:result.end]
+            # Remove spaces and dashes for validation
+            national_id = re.sub(r"[- ]", "", national_id_raw)
+            logger.debug(f"Detected National ID: {national_id_raw}, Cleaned: {national_id}")
+
+            if self._is_valid_bsn(national_id):
+                logger.info(f"Valid BSN detected: {national_id}")
+                result.score = 0.7
+                if any(keyword.lower() in text.lower() for keyword in self.CONTEXT):
+                    logger.info(f"Context keywords found. Boosting score for {national_id}")
+                    result.score = 1.0
             else:
-                logger.warning(f"Invalid checksum for National ID: {national_id}")
-                result.score = 0.0  # Invalid ID
+                logger.warning(f"Invalid BSN: {national_id}")
+                result.score = 0.0
+
         return results
 
-    def _is_valid_checksum(self, national_id: str) -> bool:
+    def _is_valid_bsn(self, national_id: str) -> bool:
         """
-        Validate the checksum for the given Netherlands National ID.
-        The Modulus 11 algorithm is used for validation.
+        Validate a Netherlands BSN (8 or 9 digits) using the 11-test algorithm.
+        For 9-digit BSN: last digit multiplied by -1.
+        For 8-digit BSN: multiply from 9 down to 2.
         """
-        logger.debug(f"Validating checksum for National ID: {national_id}")
-        total_sum = 0
-        multiplier = 9
+        national_id = national_id.strip()
+        if not national_id.isdigit() or len(national_id) not in (8, 9):
+            logger.error(f"BSN {national_id} is not numeric or wrong length.")
+            return False
 
-        for i in range(9):
-            digit = int(national_id[i])
-            total_sum += digit * multiplier
-            multiplier -= 1
+        digits = [int(d) for d in national_id]
+        length = len(digits)
 
-        # Modulus 11 check
+        if length == 9:
+            multipliers = list(range(9, 1, -1)) + [-1]
+        else:  # 8-digit BSN
+            multipliers = list(range(9, 1, -1))
+
+        total_sum = sum(d * m for d, m in zip(digits, multipliers))
         is_valid = total_sum % 11 == 0
+
         if is_valid:
-            logger.info(f"Checksum for National ID {national_id} is valid.")
+            logger.debug(f"BSN {national_id} passed 11-test.")
         else:
-            logger.error(f"Checksum for National ID {national_id} is invalid.")
+            logger.debug(f"BSN {national_id} failed 11-test.")
+
         return is_valid
+

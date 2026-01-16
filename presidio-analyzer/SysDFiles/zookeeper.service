@@ -1,0 +1,15 @@
+[Unit]
+Description=Apache Zookeeper Service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/kafka/bin/zookeeper-server-start.sh /opt/kafka/config/zookeeper.properties
+ExecStop=/opt/kafka/bin/zookeeper-server-stop.sh
+Restart=on-failure
+User=asoni
+Group=asoni
+LimitNOFILE=100000
+
+[Install]
+WantedBy=multi-user.target

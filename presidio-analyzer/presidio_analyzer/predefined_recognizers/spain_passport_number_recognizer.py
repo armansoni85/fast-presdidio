@@ -1,4 +1,4 @@
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 import re
 import logging
@@ -9,39 +9,41 @@ logger = logging.getLogger("presidio-analyzer")
 class SpainPassportRecognizer(PatternRecognizer):
     logger.info("Initializing Spain Passport Recognizer...")
 
-    # Define patterns for Spain Passport Numbers (8-9 alphanumeric characters)
+    # Tightened patterns with priority ordering
     PATTERNS = [
         Pattern(
-            "Spain Passport Number - Low Confidence",
-            r"^[A-Za-z0-9]{8,9}$",  # 8-9 alphanumeric characters
-            0.4  # Initial confidence score for low confidence match
+            "Spain Passport (3 letters + 6 digits)",
+            r"\b[A-Z]{3}[0-9]{6}\b",  # ACB654789 format
+            0.9
         ),
         Pattern(
-            "Spain Passport Number - Low Confidence",
-            r"\b[A-Z]{2}[0-9]{6}\b",  # 8-9 alphanumeric characters
-            1.0  # Initial confidence score for low confidence match
+            "Spain Passport (2 letters + 6 digits)",
+            r"\b[A-Z]{2}[0-9]{6}\b",  # AB654789 format
+            0.9
         ),
         Pattern(
-            "Spain Passport Number - Low Confidence",
-            r"\b[A-Z]{2}-[0-9]{6}\b",  # 8-9 alphanumeric characters
-            1.0  # Initial confidence score for low confidence match
+            "Spain Passport (with hyphen)",
+            r"\b[A-Z]{2,3}-[0-9]{6}\b",  # AB-654789 format
+            0.9
         )
+        # Removed the generic pattern to avoid false positives
     ]
 
-    # Context keywords related to Spain passport
+    # Expanded context keywords
     CONTEXT_KEYWORDS = [
-        "passport", "passport number", "número de pasaporte", "spanish passport", "pasaporte"
+        "passport", "passport number", "passport no", "passport #",
+        "número de pasaporte", "spanish passport", "pasaporte",
+        "spain passport", "spain passport number"
     ]
 
-    # Date-related keywords and regex pattern for dates
-    DATE_KEYWORDS = ["date", "fecha", "expedition date", "fecha de expedición"]
-    DATE_PATTERN = r"\b(?:\d{2}-\d{2}-\d{4}|\d{2}/\d{2}/\d{4})\b"  # Match dd-mm-yyyy or dd/mm/yyyy formats
+    # Date patterns
+    DATE_PATTERN = r"\b(?:\d{2}-\d{2}-\d{4}|\d{2}/\d{2}/\d{4})\b"
 
     def __init__(
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "en",  # Supports English and Spanish
+        supported_language: str = "en",
         supported_entity: str = "SPAIN_PASSPORT",
     ):
         patterns = patterns if patterns else self.PATTERNS
@@ -56,23 +58,36 @@ class SpainPassportRecognizer(PatternRecognizer):
     def analyze(
         self, text: str, entities: List[str], nlp_artifacts=None
     ) -> List[RecognizerResult]:
-        results = super().analyze(text, entities, nlp_artifacts)
-        for result in results:
-            lower_text = text.lower()
+        # First get all potential matches
+        preliminary_results = super().analyze(text, entities, nlp_artifacts)
+        
+        if not preliminary_results:
+            return []
 
-            # Check if passport keywords are present
-            has_keyword = any(keyword in lower_text for keyword in self.CONTEXT_KEYWORDS)
+        # Deduplicate results - keep only the highest confidence match per entity
+        unique_results: Dict[tuple, RecognizerResult] = {}
+        for result in preliminary_results:
+            key = (result.start, result.end)  # Position-based deduplication
+            if key not in unique_results or result.score > unique_results[key].score:
+                unique_results[key] = result
 
-            # Check if date keyword or date pattern is present
-            has_date_keyword = any(date_kw in lower_text for date_kw in self.DATE_KEYWORDS)
-            has_date_pattern = re.search(self.DATE_PATTERN, text) is not None
+        final_results = list(unique_results.values())
+        
+        # Context analysis
+        lower_text = text.lower()
+        has_keyword = any(
+            keyword in lower_text 
+            for keyword in self.CONTEXT_KEYWORDS
+        )
+        has_date = re.search(self.DATE_PATTERN, text) is not None
 
-            # Adjust confidence based on criteria
-            if has_keyword and (has_date_keyword or has_date_pattern):
-                result.score = 1.0  # High confidence
+        # Adjust confidence
+        for result in final_results:
+            if has_keyword and has_date:
+                result.score = 1.0
             elif has_keyword:
-                result.score = 0.7  # Medium confidence
-            else:
-                result.score = 0.4  # Low confidence (default from PATTERNS)
+                result.score = min(result.score + 0.2, 0.9)
+            elif result.score > 0.7:
+                result.score = 0.6  # Reduce confidence if no context
 
-        return results
+        return final_results

@@ -1,23 +1,47 @@
 import re
 from presidio_analyzer import PatternRecognizer, RecognizerResult, Pattern
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 class PCI_DSS_CreditCardAndTrackDataRecognizer(PatternRecognizer):
     """
     Recognizer for detecting Credit Card Numbers (CCN) and Credit Card Track Data.
-    A hit in either one will trigger the policy.
+    Supports major issuers: Amex, Diner's Club, Discover, JCB, MasterCard, Visa, UnionPay.
+    A hit in either CCN or track data will trigger the policy.
     """
 
-    # Credit Card Number (CCN) patterns
-    CREDIT_CARD_PATTERN = r"\b(?:\d{4}[- ]?){3}\d{4}\b"  # Basic pattern for 16-digit CCNs
+    # Enhanced pattern for all major card issuers with flexible delimiters
+    CREDIT_CARD_PATTERN = r"\b(?:\d[ -]*?){12,18}\d\b"
 
-    # Pattern to detect track data components (credit card number, issuer, expiry date)
-    TRACK_DATA_PATTERN = r'\"Credit_Card_Number\"\s*s\s*\d+\s*\"(\d{16})\"'
+    # Pattern to capture card numbers in track data (13-19 digits)
+    TRACK_DATA_PATTERN = r'\"Credit_Card_Number\"\s*s\s*\d+\s*\"(\d{13,19})\"'
+
+    # Card issuer definitions: (name, IIN ranges, valid lengths)
+    CARD_ISSUERS = [
+        # American Express
+        ("American Express", [("34",), ("37",)], [15]),
+        # Diner's Club International (includes some MasterCard)
+        ("Diner's Club", [("300-305",), ("36",), ("38",), ("39",)], [14, 16]),
+        # Discover Card
+        ("Discover", [
+            ("6011",), 
+            ("622126-622925",), 
+            ("644-649",), 
+            ("65",),
+            ("622926-622999",)  # Extended Discover range
+        ], [16, 19]),
+        # JCB
+        ("JCB", [("3528-3589",)], [16]),
+        # MasterCard
+        ("MasterCard", [("51-55",), ("2221-2720",)], [16]),
+        # Visa
+        ("Visa", [("4",)], [13, 16, 19]),
+        # China UnionPay
+        ("UnionPay", [("62",), ("81",)], [16, 17, 18, 19])
+    ]
 
     def __init__(self, supported_language: Optional[str] = None):
         patterns = [
-            Pattern("Credit Card Number", self.CREDIT_CARD_PATTERN, 0.85),
-            Pattern("Track Data", self.TRACK_DATA_PATTERN, 0.9)
+            Pattern("Credit Card Number", self.CREDIT_CARD_PATTERN, 0.85)
         ]
         super().__init__(
             supported_entity="PCI_DSS_CREDIT_CARD_OR_TRACK_DATA",
@@ -30,20 +54,22 @@ class PCI_DSS_CreditCardAndTrackDataRecognizer(PatternRecognizer):
         Analyze method to detect both credit card numbers and track data in the text.
         """
         results = super().analyze(text, entities, nlp_artifacts)
+        validated_results = []
 
-        # Parse for credit card numbers in structured track data
+        # Validate base credit card matches
+        for result in results:
+            matched_text = text[result.start:result.end]
+            cleaned_ccn = re.sub(r"\D", "", matched_text)
+            if self.is_valid_credit_card(cleaned_ccn):
+                validated_results.append(result)
+
+        # Detect and validate track data
         track_data_results = self.detect_track_data(text)
         if track_data_results:
-            results.extend(track_data_results)
-
-        # Filter out duplicates or return the first relevant hit
-        unique_results = self.filter_unique_results(results)
+            validated_results.extend(track_data_results)
 
         # Return only the first relevant result
-        if len(unique_results) > 0:
-            return [unique_results[0]]  # Return only the first result
-        else:
-            return []  # No hits, return empty list
+        return [validated_results[0]] if validated_results else []
 
     def detect_track_data(self, text: str) -> List[RecognizerResult]:
         """
@@ -57,11 +83,10 @@ class PCI_DSS_CreditCardAndTrackDataRecognizer(PatternRecognizer):
             start = match.start(1)
             end = match.end(1)
 
-            # Validate the credit card number using the Luhn algorithm
-            if self.validate_ccn(credit_card_number):
+            if self.is_valid_credit_card(credit_card_number):
                 track_data_results.append(
                     RecognizerResult(
-                        entity_type="CREDIT_CARD_TRACK_DATA",
+                        entity_type=self.supported_entity,
                         start=start,
                         end=end,
                         score=0.9
@@ -70,36 +95,82 @@ class PCI_DSS_CreditCardAndTrackDataRecognizer(PatternRecognizer):
 
         return track_data_results
 
-    def validate_ccn(self, ccn: str) -> bool:
+    def is_valid_credit_card(self, ccn: str) -> bool:
+        """
+        Validate credit card number using Luhn algorithm and issuer checks.
+        """
+        # Basic length check
+        if not (13 <= len(ccn) <= 19):
+            return False
+        
+        # Validate card issuer
+        if not self.is_valid_issuer(ccn):
+            return False
+        
+        # Validate with Luhn algorithm
+        return self.luhn_checksum(ccn)
+
+    def is_valid_issuer(self, ccn: str) -> bool:
+        """
+        Check if card matches any known issuer's IIN ranges and length requirements.
+        """
+        for issuer, iin_ranges, lengths in self.CARD_ISSUERS:
+            # Check length first
+            if len(ccn) not in lengths:
+                continue
+                
+            # Check each IIN range
+            for range_spec in iin_ranges:
+                if self._check_iin_range(ccn, range_spec):
+                    return True
+        return False
+
+    def _check_iin_range(self, ccn: str, range_spec: Tuple[str]) -> bool:
+        """
+        Check if card matches a specific IIN range specification.
+        """
+        # Get required prefix length
+        prefix = ccn[:6]  # Check up to 6 digits for maximum IIN length
+        
+        for spec in range_spec:
+            # Handle range specifications (e.g., "300-305")
+            if '-' in spec:
+                start, end = spec.split('-')
+                # Handle variable length ranges
+                test_len = max(len(start), len(end))
+                test_prefix = prefix[:test_len]
+                
+                # Convert to integers if same length, otherwise string compare
+                if len(start) == len(end):
+                    start_int = int(start)
+                    end_int = int(end)
+                    test_int = int(test_prefix)
+                    if start_int <= test_int <= end_int:
+                        return True
+                else:
+                    # Handle variable-length prefixes (e.g., "644-649")
+                    if start <= test_prefix <= end:
+                        return True
+            # Handle single value specifications
+            else:
+                # Check if the card starts with this prefix
+                if ccn.startswith(spec):
+                    return True
+        return False
+
+    def luhn_checksum(self, card_number: str) -> bool:
         """
         Validate credit card number using the Luhn algorithm.
         """
-        def luhn_checksum(card_number: str) -> bool:
-            def digits_of(n):
-                return [int(d) for d in str(n)]
-
-            digits = digits_of(card_number)
-            odd_digits = digits[-1::-2]
-            even_digits = digits[-2::-2]
-            checksum = sum(odd_digits)
-            for d in even_digits:
-                checksum += sum(digits_of(d * 2))
-            return checksum % 10 == 0
-
-        cleaned_ccn = re.sub(r"\D", "", ccn)  # Remove non-digit characters
-        return luhn_checksum(cleaned_ccn)
-
-    def filter_unique_results(self, results: List[RecognizerResult]) -> List[RecognizerResult]:
-        """
-        Filter out duplicate results by comparing start and end positions.
-        """
-        unique_results = []
-        seen_positions = set()
-
-        for result in results:
-            position_key = (result.start, result.end)
-            if position_key not in seen_positions:
-                unique_results.append(result)
-                seen_positions.add(position_key)
-
-        return unique_results
+        digits = [int(d) for d in card_number]
+        # Reverse the digits for easier processing
+        reversed_digits = digits[::-1]
+        total = 0
+        for i, digit in enumerate(reversed_digits):
+            if i % 2 == 1:  # Even positions in reversed (i.e., odd positions in original)
+                # Double the digit and subtract 9 if >9
+                doubled = digit * 2
+                total += doubled if doubled < 10 else doubled - 9
+            else:
+                total += digit
+        return total % 10 == 0

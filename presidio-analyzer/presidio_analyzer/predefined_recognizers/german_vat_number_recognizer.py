@@ -1,78 +1,93 @@
 import re
+from functools import reduce
 from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 from typing import List, Optional
 
-
 class GermanVATRecognizer(PatternRecognizer):
     """
-    Recognizer to detect German Value Added Tax (VAT) Numbers.
+    Recognizer to detect and validate German VAT numbers (USt-IdNr).
     """
 
-    # Patterns for detecting German VAT Numbers
     PATTERNS = [
-        # Pattern for German VAT number format without separators
         Pattern(
-            name="German VAT (9-digit format)",
-            regex=r"(?:\b[1-9][0-9]{8}\b)",
-            score=1.0,
-        ),
-        # Pattern for German VAT number format with optional slashes or spaces
-        Pattern(
-            name="German VAT (formatted with slashes or spaces)",
-            regex=r"(?:\b[1-9][0-9]{2}/?[0-9]{4}/?[0-9]{4}\b)",
-            score=1.0,
-        ),
-        # Pattern for German VAT number alphanumeric pattern
-        Pattern(
-            name="German VAT (11-character alphanumeric)",
-            regex=r"\b[Dd][Ee][ ]?[0-9]{3}[ ,]?[0-9]{3}[ ,]?[0-9]{3}\b",
-            score=1.0,
+            name="German VAT (DE + 9 digits)",
+            regex=r"\bDE[0-9]{9}\b",
+            score=0.8,  # Slightly lower base
         ),
     ]
 
     CONTEXT = [
-        "vat number", "vat no", "vat#", "vat# mehrwertsteuer",
-        "mwst", "mehrwertsteuer identifikationsnummer", "mehrwertsteuer nummer"
+        "vat", "vat number", "vat no", "mwst", "mehrwertsteuer",
+        "mehrwertsteuer identifikationsnummer", "ust-id", "ustid",
     ]
+
+    MIN_SCORE = 0.75  # Allow slightly lower threshold
 
     def __init__(
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "de",
+        supported_language: str = "en",
         supported_entity: str = "DE_Germany_VAT_Number",
     ):
-        patterns = patterns if patterns else self.PATTERNS
-        context = context if context else self.CONTEXT
         super().__init__(
             supported_entity=supported_entity,
-            patterns=patterns,
-            context=context,
+            patterns=patterns or self.PATTERNS,
+            context=context or self.CONTEXT,
             supported_language=supported_language,
         )
 
     def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
         results = super().analyze(text, entities, nlp_artifacts)
+        filtered: List[RecognizerResult] = []
 
-        # Apply context-based scoring and checksum validation
-        for result in results:
-            if self._has_context(text, result.start, result.end) and self._validate_checksum(text[result.start:result.end]):
-                result.score = min(result.score + 0.15, 1.0)  # Boost score if context and checksum pass
+        for res in results:
+            candidate = text[res.start : res.end]
+            has_ctx = self._has_context(text, res.start, res.end)
+            valid_ck = self._validate_checksum(candidate)
+
+            # Adjust score intelligently
+            if valid_ck and has_ctx:
+                res.score = 1.0
+            elif valid_ck and not has_ctx:
+                res.score = 0.9  # Allow valid checksum alone to pass
+            elif not valid_ck and has_ctx:
+                res.score = 0.6
             else:
-                result.score = result.score * 0.5  # Reduce score if context or checksum fails
+                res.score = 0.4
 
-        return results
+            if res.score >= self.MIN_SCORE:
+                filtered.append(res)
 
-    def _validate_checksum(self, vat_number: str) -> bool:
-        """Validate the checksum of the German VAT number."""
-        # Implement the checksum logic here, if applicable.
-        # Since the actual checksum logic isn't specified, assuming a placeholder validation.
-        # Replace with actual checksum algorithm as required.
-        return True  # Placeholder: Assume checksum is valid
+        return filtered
 
     def _has_context(self, text: str, start: int, end: int) -> bool:
-        """Check if there is relevant context around the detected pattern."""
-        window_size = 300  # Number of characters to check before and after the detected pattern
-        context_window = text[max(0, start - window_size): min(len(text), end + window_size)]
-        context_found = any(context_word.lower() in context_window.lower() for context_word in self.CONTEXT)
-        return context_found
+        window = text[max(0, start - 200) : end + 200].lower()
+        return any(ctx in window for ctx in self.CONTEXT)
+
+    def _validate_checksum(self, vat: str) -> bool:
+        """
+        Correct German VAT checksum (USt-IdNr) validation.
+        """
+        match = re.fullmatch(r"DE(\d{9})", vat)
+        if not match:
+            return False
+
+        digits = list(map(int, match.group(1)))
+        # Running product starting at 10
+        product = 10
+        for d in digits[:-1]:  # first 8 digits
+            s = (d + product) % 10
+            if s == 0:
+                s = 10
+            product = (2 * s) % 11
+
+        check = 11 - product
+        # Map special cases to 0, not to invalid
+        if check == 10:
+            check = 0
+        elif check == 11:
+            check = 0
+
+        return check == digits[-1]
+

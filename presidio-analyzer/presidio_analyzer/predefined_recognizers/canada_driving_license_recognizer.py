@@ -1,165 +1,188 @@
-from typing import Optional, List
-from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 import re
+import logging
+from typing import Optional, List
+from presidio_analyzer import Pattern, PatternRecognizer
+
+# Enable detailed debug logs
+logger = logging.getLogger("presidio-analyzer")
+logger.setLevel(logging.DEBUG)
+
 
 class CanadaDriversLicenceRecognizer(PatternRecognizer):
     """
-    Recognizes Canadian driver licenses using regex patterns.
-    Scores are assigned based on specific formats:
-    - Province name followed by an 8-digit number: 0.4
-    - 8-digit number followed by "license number": 0.85
-    - 8-digit number followed by a short province name and "license number": 1.0
+    Recognizer for Canadian Driver's Licence numbers across all provinces and territories.
+    Strictly validates patterns and rejects invalid data like Ontario 'A1234-2663210301-23'.
     """
 
+    # ---------------------------
+    # Regex Patterns (by Province)
+    # ---------------------------
     PATTERNS = [
-        Pattern(
-            "Province name followed by 8 digits (weak)",
-            r"\b([A-Za-z]+)\s+([0-9]{8})\b",
-            0.4,
-        ),
-        Pattern(
-            "8 digits followed by 'license number' (moderate)",
-            r"\b([0-9]{8})\s+(license number)\b",
-            0.85,
-        ),
-        Pattern(
-            "8 digits followed by province abbreviation and 'license number' (strong)",
-            r"\b([0-9]{8})\s+(sk|ab|bc|mb|nb|nl|ns|nt|nu|on|pe|qc|yt)\s+(license number)\b",
-            1.0,
-        ),
-        # 8 digits followed by full province name and 'license number'
-        Pattern(
-            "8 digits followed by full province name and 'license number' (strong)",
-            r"\b([0-9]{8})\s+(Saskatchewan|Alberta|British Columbia|Manitoba|Newfoundland and Labrador|Nova Scotia|Ontario|Quebec|Yukon)\s+(license number)\b",
-            1.0,
-        ),
-        # contain string "license" or "license number", province name and 8 digit number
-        Pattern(
-            "Contains 'license' or 'license number', province name, and 8-digit number (strong)",
-            r"\b(?=.*\b(license|license number)\b)(?=.*\b(Saskatchewan|Alberta|British Columbia|Manitoba|Newfoundland and Labrador|Nova Scotia|Ontario|Quebec|Yukon|Northwest Territories|Nunavut|Prince Edward Island|New Brunswick|SK|AB|BC|MB|NL|NS|NT|NU|ON|PE|QC|YT)\b)(?=.*\b[0-9]{8}\b).*\b",
-            1.0,
-        ),
+        # Alberta: 6 digits + hyphen + 3 digits OR 9 digits, cannot start with 0
+        # Alberta: 6 digits + hyphen + 3 digits OR 5–9 digits (digits only), must be standalone
+        Pattern("Alberta DL", r"(?<![A-Za-z]-)(?:\d{6}-\d{3}|\d{5,9})(?![A-Za-z0-9])", 0.85),
+        # British Columbia: exactly 7 digits
+        Pattern("British Columbia DL", r"\b\d{7}\b$", 0.75),
 
-	
-       	Pattern(
-            "8 digits only with context",
-            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([0-9]{8})\b(?![A-Z0-9]{10,})",  # Exclude IBAN prefixes/suffixes
-            0.1,
-        ),
-        # Updated moderate pattern
-        Pattern(
-            "8 digits followed by 'license number' (moderate)",
-            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([0-9]{8})\s+(license number)\b",
-            0.85,
-        ),
-        # Quebec License
-        Pattern(
-            "Quebec License",
-            r"(?<![A-Z]{2}[0-9]{2}[A-Z]{4})\b([A-Za-z]\d{12})\b",  # Exclude IBAN prefixes
-            0.9,
-        ), 
+        # Manitoba: complex alphanumeric pattern (AA-AA-AA-A###AA)
+        Pattern("Manitoba DL", r"(?<![A-Z0-9])[A-Z]{2}-?[A-Z]{2}-?[A-Z]{2}-?[A-Z]\d{3}[A-Z]{2}(?![A-Z0-9])", 0.85),
 
-        # Quebec: license number with province name (before or after)
-        Pattern(
-            name="Quebec License with Province Name",
-            regex=r"\b((Quebec|QC)\s+[A-Za-z]\d{12}|[A-Za-z]\d{12}\s+(Quebec|QC))\b",
-            score=0.9,
-        ),
-        Pattern(
-            name="PEI License",
-            regex=r"\b(\d{5,6})\b",
-            score=0.25,
-        ),
-        # PEI: license number with province name (before or after)
-        Pattern(
-            name="PEI License with Province Name",
-            regex=r"\b((Prince\sEdward\sIsland|PE|PEI)\s+\d{5,6}|\d{5,6}\s+(Prince\sEdward\sIsland|PE|PEI))\b",
-            score=0.9,
-        ),
-        # Ontario: one letter, four digits, optional hyphen, five digits, one digit, 
-        # one digit (0, 1, 5, or 6), one digit, one digit (0, 1, 2, or 3), one digit
-        Pattern(
-            name="Ontario License with Province Name or Abbreviation",
-            regex=r"(?:Ontario|ON)?\s*(?:license number|license|DL|Driving license number)?\s*([A-Z]\d{4}-?\d{5}-?\d{4}|[A-Z]\d{9}\d[0156]\d[0123])",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="Nova Scotia License with Province Name or Abbreviation",
-            regex=r"(?:Nova\sScotia|NS).*?(?:license\snumber|DL|license|Driving\slicense\snumber)\s*(?:\w{5}(?:-\d[0123]\d{6})?)",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="Newfoundland/Labrador License with Province Name or Abbreviation",
-            regex=r"(?i)(Newfoundland\/Labrador|NL).*?(?:license|DL|Driving\slicense\snumber).*?\b[A-Z]\d{9}\b",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="New Brunswick License with Province Name or Abbreviation",
-            regex=r"(?i)\b(?:New\sBrunswick|NB)\b.*?\b(?:license\snumber|DL|license|Driving\slicense\snumber)\b.*?\b\d{5,7}\b",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="Manitoba License with Province Name or Abbreviation",
-            regex=r"(?i)(Manitoba|MB|license number|DL|license|Driving\slicense\snumber).*?\b[A-Z]{2}-?[A-Z]{2}-?[A-Z]{2}-?[A-Z][0-9]{3}[A-Z]{2}\b",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="British Columbia License with Province Name or Abbreviation",
-            regex=r"(?:British\sColumbia|BC|license\snumber|DL|license|Driving\slicense\snumber)\D*(\d{7})",
-            score=0.95,  # High confidence score
-        ),
-        Pattern(
-            name="Alberta License with Province Name or Abbreviation",
-            regex=r"(?i)(?:Alberta|AB).*(?:license number|DL|license|Driving license number).*(?:\d{6}-\d{3}|\d{5,9})",
-            score=0.95,  # High confidence score
-        ),
+        # New Brunswick: 5–7 digits
+        Pattern("New Brunswick DL", r"\b\d{5,7}\b$", 0.75),
+
+        # Newfoundland and Labrador: 1 letter + 9 digits
+        Pattern("Newfoundland and Labrador DL", r"(?<![A-Z0-9])[A-Z]\d{9}(?![A-Z0-9])", 0.9),
+
+        # Nova Scotia: 5 letters + optional hyphen + 9 digits with internal constraints
+        # 5 letters -? (0|1|2|3) digit, then digit, then (0|1), then 6 more digits
+        Pattern("Nova Scotia DL", r"\b[A-Z]{5}-?[0-3]\d[01]\d{6}\b$", 0.9),
+
+        # Ontario: 1 letter + 4 digits + optional hyphen + 5 digits + rules for trailing digits
+        # Anchored to prevent false positives like "-23"
+        Pattern("Ontario DL", r"(?<![A-Z0-9])[A-Z]\d{4}-?\d{5}\d[0156]\d[0123](?![A-Z0-9])", 0.9),
+
+        # Prince Edward Island: 5–6 digits
+        Pattern("Prince Edward Island DL", r"\b\d{5,6}\b$", 0.7),
+
+        # Quebec: 1 letter + 12 digits
+        Pattern("Quebec DL", r"\b[A-Z]\d{12}\b$", 0.9),
+
+        # Saskatchewan: 8 digits
+        Pattern("Saskatchewan DL", r"\b\d{8}\b$", 0.8),
+
+        # Territories (Northwest Territories, Yukon, Nunavut): 6–9 alphanumeric, at least one digit
+        Pattern("Territories DL", r"\b(?=.*\d)[A-Z0-9]{6,9}\b$", 0.7),
     ]
 
     CONTEXT = [
-        "driver",
-        "license",
-        "permit",
-        "identification",
-        "province",
-        "canadian",
-        "driving license number",
-        "DL",
-        "driver's license",
-        "driving permit",
-        "provincial",
-        "license number",
-        "DLN"
+        "driver licence", "drivers license", "driving licence",
+        "dl number", "canada licence", "provincial licence",
+        "issued by", "transport", "vehicle licence", "dl no"
     ]
-
 
     def __init__(
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "en",
         supported_entity: str = "CANADA_DRIVERS_LICENCE",
+        supported_language: str = "en",
     ):
-        patterns = patterns if patterns else self.PATTERNS
-        context = context if context else self.CONTEXT
+        patterns = patterns or self.PATTERNS
+        context = context or self.CONTEXT
         super().__init__(
             supported_entity=supported_entity,
-            supported_language=supported_language,
             patterns=patterns,
             context=context,
+            supported_language=supported_language,
         )
 
-    
-    def analyze(self, text: str, entities: Optional[List[str]] = None, nlp_artifacts=None) -> List[RecognizerResult]:
+    # ------------------------------------------
+    # Validation and Scoring Logic per Match
+    # ------------------------------------------
+    def validate_result(self, pattern_text: str) -> bool:
+        """
+        Strict validation logic for each matched DL number.
+        Returns True only if it fully matches a valid provincial format.
+        """
+        clean_text = re.sub(r"[^A-Za-z0-9]", "", pattern_text)
+        logger.debug(f"[VALIDATE] Raw: '{pattern_text}' | Cleaned: '{clean_text}'")
+
+        if len(clean_text) < 5 or len(clean_text) > 15:
+            logger.debug(f"[INVALID] Length out of range ({len(clean_text)})")
+            return False
+
+        # Province-specific strict checks
+
+        # Alberta strict: must be standalone & digits only (5–9) or 6-3 format
+        if re.fullmatch(r"^(?:\d{6}-\d{3}|\d{5,9})$", clean_text):
+            logger.debug("[VALID] Alberts format")
+            return True
+
+        # Manitoba strict
+        if re.fullmatch(r"[A-Z]{2}[A-Z]{2}[A-Z]{2}[A-Z]\d{3}[A-Z]{2}", clean_text):
+            logger.debug("[VALID] Manitoba format")
+            return True
+
+
+        if re.fullmatch(r"[A-Z]\d{9}", clean_text):
+            logger.debug("[VALID] Newfoundland format")
+            return True
+
+        if re.fullmatch(r"[A-Z]\d{12}", clean_text):
+            logger.debug("[VALID] Quebec format")
+            return True
+
+        if re.fullmatch(r"\d{7}", clean_text):
+            logger.debug("[VALID] British Columbia or NB format")
+            return True
+
+        if re.fullmatch(r"\d{8}", clean_text):
+            logger.debug("[VALID] Saskatchewan format")
+            return True
+
+        # Ontario strict
+        if re.fullmatch(r"[A-Z]\d{4}-?\d{5}\d[0156]\d[0123]", clean_text):
+            logging.debug("[VALID] Ontario format")
+            return True
+
+        # Nova Scotia strict
+        if re.fullmatch(r"[A-Z]{5}-?[0-3]\d[01]\d{6}", pattern_text):
+            logger.debug("[VALID] Nova Scotia format")
+            return True
+
+        logger.debug("[INVALID] Does not match any province rule")
+        return False
+
+    def _prefixed_or_attached_to_letters(self, text: str, start: int, end: int) -> bool:
+        """
+        Return True if the match is attached to letters (before or after),
+        or preceded by letters + hyphen, e.g.:
+
+          ABC-123456789   → True
+          ABC123456789    → True
+          123456789XYZ    → True
+          A-12345         → True
+          123456-789      → False
+          511665231       → False
+        """
+        # Check character before start
+        if start > 0:
+            prev_char = text[start - 1]
+            if prev_char.isalpha():
+                return True  # directly attached letters
+            if prev_char == "-" and start > 1 and text[start - 2].isalpha():
+                return True  # letter + hyphen before match
+
+        # Check character after end
+        if end < len(text):
+            next_char = text[end:end + 1]
+            if next_char.isalpha():
+                return True  # letters after match
+
+        return False
+
+
+    def analyze(self, text, entities, nlp_artifacts=None):
         results = super().analyze(text, entities, nlp_artifacts)
-        IBAN_REGEX = r"\b[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}\b"  # General IBAN pattern
-        iban_matches = re.finditer(IBAN_REGEX, text)
-        iban_spans = [(match.start(), match.end()) for match in iban_matches]
-
-        filtered_results = []
         for result in results:
-            if not any(iban_start <= result.start < iban_end for iban_start, iban_end in iban_spans):
-                filtered_results.append(result)
-            else:
-                print(f"Excluded IBAN-like match: '{text[result.start:result.end]}'")
+            start, end = result.start, result.end
+            matched_text = text[start:end]
 
-        return filtered_results
+            # Alberta check: reject if attached to letters or prefixed by letter-hyphen
+            if re.fullmatch(r"\d{5,9}|\d{6}-\d{3}", matched_text):
+                if self._prefixed_or_attached_to_letters(text, start, end):
+                    logger.debug(f"[INVALID] Alberta – attached to letters: '{matched_text}'")
+                    is_valid = False
+                else:
+                    is_valid = self.validate_result(matched_text)
+            else:
+                is_valid = self.validate_result(matched_text)
+
+            old_score = result.score
+            result.score = max(0.7, old_score) if is_valid else min(0.69, old_score - 0.1)
+            logger.debug(
+                f"[RESULT] '{matched_text}' | Valid={is_valid} | OldScore={old_score:.2f} → NewScore={result.score:.2f}"
+            )
+
+        return results
+

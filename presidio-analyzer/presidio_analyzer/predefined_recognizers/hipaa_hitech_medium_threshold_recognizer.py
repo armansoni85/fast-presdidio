@@ -1,147 +1,95 @@
-from typing import List, Optional
-from presidio_analyzer import Pattern, PatternRecognizer
-import pandas as pd
-import re
 import os
+import re
 import json
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import List
+from presidio_analyzer import LocalRecognizer, RecognizerResult
+from ahocorasick import Automaton
 
-class HIPAAHITECHMEDIUMRecognizer(PatternRecognizer):
-    """
-    Recognize entities associated with HIPAA and HITECH medium-threshold violations.
-    Includes detection of custom patient numbers, SSNs, National Provider IDs, and healthcare-related terms.
-    """
 
-    def __init__(
-        self,
-        patterns: Optional[List[Pattern]] = None,
-        context: Optional[List[str]] = None,
-        supported_language: str = "en",
-        supported_entity: str = "HIPAA_HITECH_MEDIUM",
-        base_file_path: str = '/usr/share/data/',
-    ):
-        self.base_file_path = base_file_path
+class HIPAAHITECHMEDIUMRecognizer(LocalRecognizer):
+    def __init__(self, supported_language="en", supported_entity="HIPAA_HITECH_MEDIUM_THRESHOLD"):
+        super().__init__(supported_entities=[supported_entity], supported_language=supported_language)
 
-        # Load healthcare data only once during initialization using parallel processing
-        if patterns is None:
-            patterns = self._load_patterns()
-        if context is None:
-            context = self._load_context()
-        
-        super().__init__(
-            supported_entity=supported_entity,
-            patterns=patterns,
-            context=context,
-            supported_language=supported_language,
+        self.healthcare_terms = set()
+        self.automaton = Automaton()
+
+        self.patient_id_pattern = re.compile(
+            r"\b(?:Patient Identification Number|Patient Id|Patient Number|Patient #|PIN)[:\s]*\d{4,}\b",
+            re.IGNORECASE
         )
+        self.ssn_pattern = re.compile(r"\b\d{3}-?\d{2}-?\d{4}\b")
+        self.npi_pattern = re.compile(r"\b\d{10}\b")
 
-    def _load_patterns(self) -> List[Pattern]:
-        """
-        Load all patterns, including custom patient numbers, SSNs, National Provider IDs, and healthcare-related terms.
-        Healthcare dictionaries are loaded once using parallel processing.
-        """
-        # Predefined patterns for Patient Number, SSN, and National Provider ID
-        patterns = [
-            Pattern(
-                "4+ Digit Number",
-                r"\b\d{4,}\b",
-                0.4,
-            ),
-            Pattern(
-                "Unformatted SSN",
-                r"\b\d{3}\d{2}\d{4}\b",
-                0.9,
-            ),
-            Pattern(
-                "National Provider ID",
-                r"\b\d{10}\b",
-                0.8,
-            ),
-        ]
+        self._load_healthcare_dictionaries()
 
-        # Load healthcare-related patterns in parallel using ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            futures = {
-                executor.submit(self._load_icd9_data): 'ICD-9',
-                executor.submit(self._load_icd10_data): 'ICD-10',
-                executor.submit(self._load_drug_and_ingredient_data): 'Drugs and Compounds'
-            }
+    def _load_healthcare_dictionaries(self):
+        base_path = "/usr/share/data"
 
-            for future in as_completed(futures):
-                try:
-                    result = future.result()
-                    patterns.extend(result)
-                except Exception as e:
-                    print(f"Error loading {futures[future]} data: {e}")
+        for filename in ["ValidICD9-Jan2024.json", "ValidICD10-Jan2024.json"]:
+            try:
+                with open(os.path.join(base_path, filename)) as f:
+                    data = json.load(f)
+                    for item in data:
+                        for key in item:
+                            val = item.get(key, '').strip().lower()
+                            if val:
+                                self.healthcare_terms.add(val)
+                                self.automaton.add_word(val, (val, "TERM"))
+            except Exception as e:
+                print(f"Error loading {filename}: {e}")
 
-        return patterns
+        for filename in ["Drugs.json", "Ingredients.json"]:
+            try:
+                with open(os.path.join(base_path, filename)) as f:
+                    items = json.load(f)
+                    for term in items:
+                        term = term.strip().lower()
+                        self.healthcare_terms.add(term)
+                        self.automaton.add_word(term, (term, "TERM"))
+            except Exception as e:
+                print(f"Error loading {filename}: {e}")
 
-    @staticmethod
-    def _load_context() -> List[str]:
-        return [
-            "patient identification number",
-            "patient id",
-            "patient number",
-            "patient #",
-            "pin",
-            "disease",
-            "injury",
-            "medical procedure",
-            "drug",
-            "compound",
-        ]
+        self.automaton.make_automaton()
 
-    def _load_icd9_data(self) -> List[Pattern]:
-        """
-        Load ICD-9 patterns lazily from a Parquet file.
-        """
-        icd9_patterns = []
-        icd9_file_path = os.path.join(self.base_file_path, 'ValidICD9-Jan2024.parquet')
+    def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
+        if "HIPAA_HITECH_MEDIUM_THRESHOLD" not in entities:
+            return []
 
-        # Read ICD-9 data from Parquet file
-        df_icd9 = pd.read_parquet(icd9_file_path, columns=['CODE', 'LONG DESCRIPTION (VALID ICD-9 FY2024)'])
-        for _, row in df_icd9.iterrows():
-            code = str(row['CODE'])
-            description = re.escape(str(row['LONG DESCRIPTION (VALID ICD-9 FY2024)']))
-            icd9_patterns.append(Pattern(f"ICD-9 Code: {code}", fr"\b{code}\b|\b{description}\b", 0.8))
-        
-        return icd9_patterns
+        text_lower = text.lower()
+        results = []
 
-    def _load_icd10_data(self) -> List[Pattern]:
-        """
-        Load ICD-10 patterns lazily from a Parquet file.
-        """
-        icd10_patterns = []
-        icd10_file_path = os.path.join(self.base_file_path, 'ValidICD10-Jan2024.parquet')
+        # Condition A: Any of the 3 ID-based conditions
+        a_results = []
 
-        # Read ICD-10 data from Parquet file
-        df_icd10 = pd.read_parquet(icd10_file_path, columns=['CODE', 'SHORT DESCRIPTION (VALID ICD-10 FY2024)', 'LONG DESCRIPTION (VALID ICD-10 FY2024)'])
-        for _, row in df_icd10.iterrows():
-            code = str(row['CODE'])
-            description_short = re.escape(str(row['SHORT DESCRIPTION (VALID ICD-10 FY2024)']))
-            description_long = re.escape(str(row['LONG DESCRIPTION (VALID ICD-10 FY2024)']))
-            icd10_patterns.append(Pattern(f"ICD-10 Code: {code}", fr"\b{code}\b|\b{description_short}\b|\b{description_long}\b", 0.8))
-        
-        return icd10_patterns
+        for match in self.patient_id_pattern.finditer(text):
+            a_results.append(RecognizerResult("PATIENT_ID", match.start(), match.end(), 0.85))
 
-    def _load_drug_and_ingredient_data(self) -> List[Pattern]:
-        """
-        Load drug and ingredient patterns lazily from JSON files.
-        """
-        patterns = []
+        for match in self.ssn_pattern.finditer(text):
+            a_results.append(RecognizerResult("US_SSN", match.start(), match.end(), 0.9))
 
-        # Load drugs from JSON file
-        drug_file_path = os.path.join(self.base_file_path, 'Drugs.json')
-        with open(drug_file_path, 'r') as file:
-            drugs = json.load(file)
-            for drug in drugs:
-                patterns.append(Pattern(f"Drug: {drug}", fr"\b{re.escape(drug)}\b", 0.8))
+        for match in self.npi_pattern.finditer(text):
+            a_results.append(RecognizerResult("NPI", match.start(), match.end(), 0.9))
 
-        # Load ingredients from JSON file
-        ingredients_file_path = os.path.join(self.base_file_path, 'Ingredients.json')
-        with open(ingredients_file_path, 'r') as file:
-            ingredients = json.load(file)
-            for ingredient in ingredients:
-                patterns.append(Pattern(f"Compound: {ingredient}", fr"\b{re.escape(ingredient)}\b", 0.8))
+        # Condition B: Match from healthcare dictionary
+        b_results = []
+        for end_idx, (val, _) in self.automaton.iter(text_lower):
+            start_idx = end_idx - len(val) + 1
+            b_results.append(RecognizerResult("HEALTH_TERM", start_idx, end_idx + 1, 1.0))
 
-        return patterns
+        # Only return results if A and B both have matches
+        if a_results and b_results:
+            results.extend(a_results)
+            results.extend(b_results)
+
+        return self._filter_overlaps(results)
+
+    def _filter_overlaps(self, results: List[RecognizerResult]) -> List[RecognizerResult]:
+        results.sort(key=lambda x: (x.start, -x.score))
+        filtered = []
+        last_end = -1
+        for res in results:
+            if res.start >= last_end:
+                filtered.append(res)
+                last_end = res.end
+        return filtered
+

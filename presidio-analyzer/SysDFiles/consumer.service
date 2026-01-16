@@ -1,0 +1,15 @@
+[Unit]
+Description=Consumer Daemon
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/presidio_celery/presidio-analyzer
+ExecStart=/var/www/presidio_celery/presidio-analyzer/env/bin/python /var/www/presidio_celery/presidio-analyzer/consumer.py
+Restart=always
+RestartSec=5
+User=asoni 
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
+

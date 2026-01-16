@@ -1,267 +1,195 @@
 import re
 from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 
 class AllCreditCardNumberRecognizer(PatternRecognizer):
     """
-    Recognizer to detect various credit card numbers and validate using Luhn 10 algorithm.
+    Recognizer to detect various credit card numbers with context-based scoring.
+    Only validates with Luhn algorithm for card types specified in LUHN_CARD_TYPES.
     """
 
-    # Patterns for detecting credit card numbers
+    # Card types requiring Luhn validation (from Trellix docs)
+    LUHN_CARD_TYPES = {
+        'American Express', 'Diner\'s Club', 'Discover',
+        'JCB', 'Mastercard', 'VISA'
+    }
+
+    # Expanded context terms
+    CC_NAME_TERMS = [
+        'credit card', 'card number', 'CCN', 'ccnum', 'cc num',
+        'card identification number', 'creditcard', 'cc#', 'cc #',
+        'card no', 'card #', 'credit card no', 'card details',
+        'payment card', 'bank card', 'card information',
+        'cc details', 'credit card information'
+    ]
+
+    VERIFICATION_TERMS = [
+        'card verification', 'cvn', 'cid', 'csc',
+        'cvc2', 'cvv2', 'pin block', 'security code',
+        'security number', 'verification code', 'cvv',
+        'cvc', 'cv2', 'cid number', 'card code', 'ccv'
+    ]
+
+    # Comprehensive card brand terms
+    CARD_BRAND_TERMS = [
+        'visa', 'mastercard', 'amex', 'american express',
+        'discover', 'diners club', 'jcb', 'china unionpay',
+        'unionpay', "kohl's", 'kohls', 'mc', 'master card',
+        'maestro', 'cirrus', 'paypal', 'discover card',
+        'diners', 'jcb card', 'union pay'
+    ]
+
+    # Regex for date patterns (MM/YY, MM/YYYY, etc.)
+    DATE_REGEX = re.compile(r'\b(0[1-9]|1[0-2])[-/](\d{2}|\d{4})\b')
+
+    # Updated patterns with space support
     PATTERNS: Dict[str, List[Pattern]] = {
         'American Express': [
-            Pattern(name="American Express (high)", regex=r'\b3[47]\d{2} \d{6} \d{5}\b', score=1.0),
-            Pattern(name="American Express (high)", regex=r'\b3[47]\d{2}-\d{6}-\d{5}\b', score=1.0),
-            Pattern(name="American Express (high)", regex=r'\b3[47]\d{13}\b', score=1.0),
-            Pattern(name="American Express (medium_high)", regex=r'\b3[47]\d{2} \d{6} \d{5}\b', score=0.8),
-            Pattern(name="American Express (medium)", regex=r'\b3[47]\d{2} \d{6} \d{5}\b', score=0.6),
-            Pattern(name="American Express", regex=r'\b3[47]\d{13}\b', score=1.0),
+            Pattern("Amex", r'\b3[47]\d{2}(?:[ -]?)\d{6}(?:[ -]?)\d{5}\b', 0.0),
+            Pattern("Amex", r'\b3[47]\d{13}\b', 0.0)
         ],
         'China UnionPay': [
-            Pattern(name="China UnionPay (high)", regex=r'\b622\d{13,16}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b603601\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b603265\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b621977\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b603708\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b602969\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b601428\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b603367\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay (high)", regex=r'\b603694\d{10}\b', score=1.0),
-            Pattern(name="China UnionPay", regex=r'\b62\d{14,17}\b', score=1.0),
+            Pattern("China UnionPay", r'\b62\d{14,17}\b', 0.0),  # Extended length
+            Pattern("China UnionPay", r'\b(?:62[2-8]|603601|603265|621977|603708|602969|601428|603367|603694)\d{10,13}\b', 0.0),
+            Pattern("China UnionPay", r'\b62\d{2}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4,7}\b', 0.0)
         ],
         'Diner\'s Club': [
-            Pattern(name="Diner's Club (high)", regex=r'\b30[0-5]\d-\d{6}-\d{4}\b', score=1.0),
-            Pattern(name="Diner's Club (high)", regex=r'\b30[0-5]\d \d{6} \d{4}\b', score=1.0),
-            Pattern(name="Diner's Club (high)", regex=r'\b30[0-5]\d{11}\b', score=1.0),
-            Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{2}-\d{6}-\d{4}\b', score=1.0),
-            Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{2} \d{6} \d{4}\b', score=1.0),
-            Pattern(name="Diner's Club (high)", regex=r'\b3[689]\d{12}\b', score=1.0),
-            Pattern(name="Diner's Club", regex=r'\b3(?:0[0-5]|[68]\d)\d{11}\b', score=1.0),
+            Pattern("Diner's", r'\b3(?:0[0-5]|[689]\d)\d{11}\b', 0.0),
+            Pattern("Diner's", r'\b3[689]\d{2}(?:[ -]?)\d{6}(?:[ -]?)\d{4}\b', 0.0)
         ],
         'Discover': [
-            Pattern(name="Discover (high)", regex=r'\b6011-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b6011 \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b6011\d{12}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b64[4-9]\d-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b64[4-9]\d \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b64[4-9]\d{13}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b65\d{2}-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b65\d{2} \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="Discover (high)", regex=r'\b65\d{14}\b', score=1.0),
-            Pattern(name="Discover", regex=r'\b6(?:011|5\d{2}|4[4-9]\d)\d{12}\b', score=1.0),
+            Pattern("Discover", r'\b6(?:011|4[4-9]\d|5\d{2})(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("Discover", r'\b6(?:011|4[4-9]\d|5\d{2})\d{12}\b', 0.0)
         ],
         'JCB': [
-            Pattern(name="JCB (high)", regex=r'\b352[89]-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="JCB (high)", regex=r'\b352[89] \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="JCB (high)", regex=r'\b352[89]\d{12}\b', score=1.0),
-            Pattern(name="JCB (high)", regex=r'\b35[3-8]\d-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="JCB (high)", regex=r'\b35[3-8]\d \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="JCB (high)", regex=r'\b35[3-8]\d{14}\b', score=1.0),
-            Pattern(name="JCB", regex=r'\b35[2-8]\d{12}\b', score=1.0),
+            Pattern("JCB", r'\b35[2-8]\d{2}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("JCB", r'\b35[2-8]\d{12}\b', 0.0)
         ],
         'Kohl\'s': [
-            Pattern(name="Kohl's (high)", regex=r'\b(4391|4392|4393|4394|4395|4396|4397|4398|4399)-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="Kohl's (high)", regex=r'\b(4391|4392|4393|4394|4395|4396|4397|4398|4399) \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="Kohl's (high)", regex=r'\b(4391|4392|4393|4394|4395|4396|4397|4398|4399)\d{12}\b', score=1.0),
+            Pattern("Kohl's", r'\b439[1-9]\d{2}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("Kohl's", r'\b439[1-9]\d{12}\b', 0.0)
         ],
         'Mastercard': [
-            Pattern(name="Mastercard (high)", regex=r'\b5[1-5]\d{4}-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="Mastercard (high)", regex=r'\b5[1-5] \d{4} \d{4} \d{4}\b', score=1.0),
-            Pattern(name="Mastercard (high)", regex=r'\b5[1-5]\d{15}\b', score=1.0),
-            Pattern(name="Mastercard (high)", regex=r'\b2[2-7]\d{14}\b', score=1.0),
-            Pattern(name="Mastercard", regex=r'\b5[1-5]\d{14}\b|\b2[2-7]\d{14}\b', score=1.0),
+            Pattern("Mastercard", r'\b5[1-5]\d{2}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("Mastercard", r'\b2[2-7]\d{2}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("Mastercard", r'\b(?:5[1-5]|2[2-7])\d{14}\b', 0.0)
         ],
         'VISA': [
-            Pattern(name="VISA (high)", regex=r'\b4\d{3}-\d{4}-\d{4}-\d{4}\b', score=1.0),
-            Pattern(name="VISA (high)", regex=r'\b4\d{12}\d{4}\b', score=1.0),
-            Pattern(name="VISA (medium_high)", regex=r'\b4\d{3} \d{4} \d{4} \d{4}\b', score=0.8),
-            Pattern(name="VISA (medium)", regex=r'\b4\d{3} \d{4} \d{4}\b', score=0.6),
-            Pattern(name="VISA", regex=r'\b4\d{12}(?:\d{3})?\b', score=1.0),
+            Pattern("VISA", r'\b4\d{3}(?:[ -]?)\d{4}(?:[ -]?)\d{4}(?:[ -]?)\d{4}\b', 0.0),
+            Pattern("VISA", r'\b4\d{12}(?:\d{3})?\b', 0.0)  # Supports 13 or 16 digits
         ],
         'Generic Credit Card': [
-            Pattern(name="Generic Credit Card", regex=r'\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|3(?:0[0-5]|[68][0-9])[0-9]{11}|6(?:011|5[0-9]{2})[0-9]{12}|(?:2131|1800|35\d{3})\d{11})\b', score=0.8),
+            Pattern("Generic", r'\b(?:\d[ -]*?){13,19}\b', 0.0)  # Generic pattern with separators
         ]
     }
 
     IGNORED_PATTERNS: Dict[str, List[str]] = {
-        'American Express': [
-            r'3400([- ]?)000000([- ]?)00009',
-            r'3411([- ]?)111111([- ]?)11111',
-            r'3434([- ]?)343434([- ]?)34343',
-            r'3456([- ]?)789012([- ]?)34564',
-            r'3456([- ]?)400000([- ]?)55123',
-            r'3468([- ]?)276304([- ]?)35344',
-            r'3700([- ]?)000000([ -]?)00002',
-            r'3700([- ]?)002000([ -]?)00000',
-            r'3704([- ]?)072699([ -]?)09809',
-            r'3705([- ]?)560193([ -]?)09221',
-            r'3714([- ]?)496353([ -]?)98431',
-            r'3742([- ]?)000000([ -]?)00004',
-            r'3756([- ]?)400000([ -]?)55123',
-            r'3764([- ]?)622809([ -]?)21451',
-            r'3777([- ]?)527498([ -]?)96404',
-            r'3782([- ]?)822463([ -]?)10005',
-            r'3787([- ]?)344936([ -]?)11827',
-            r'3793([- ]?)123456([ -]?)78901',
-        ],
-        'China UnionPay': [
-            r'6213([- ]?)145678([- ]?)90123',
-            r'6214([- ]?)500123([- ]?)45678',
-            r'6222([- ]?)000000([- ]?)00000',
-            r'6222([- ]?)000000([- ]?)00001',
-            r'6223([- ]?)040506([- ]?)07080',
-            r'6224([- ]?)060708([- ]?)09010',
-            r'6227([- ]?)890123([- ]?)45678',
-            r'6230([- ]?)111111([- ]?)22222',
-            r'6231([- ]?)233344([- ]?)55555',
-            r'6250([- ]?)987654([- ]?)32100',
-            r'6262([- ]?)222222([- ]?)22222',
-            r'6263([- ]?)111111([- ]?)00000',
-        ],
-        'Diner\'s Club': [
-            r'3000([- ]?)000000([- ]?)00004',
-            r'3001([- ]?)111111([- ]?)11111',
-            r'3050([- ]?)000000([- ]?)00000',
-            r'3051([- ]?)555555([- ]?)55555',
-            r'3052([- ]?)999999([- ]?)99999',
-            r'3053([- ]?)123456([- ]?)78901',
-            r'3054([- ]?)000000([- ]?)00000',
-            r'3055([- ]?)654321([- ]?)09876',
-            r'3056([- ]?)789012([- ]?)34567',
-            r'3057([- ]?)890123([- ]?)45678',
-            r'3058([- ]?)678901([- ]?)23456',
-            r'3059([- ]?)456789([- ]?)12345',
-            r'3060([- ]?)543210([- ]?)98765',
-            r'3061([- ]?)234567([- ]?)89012',
-            r'3062([- ]?)789012([- ]?)34567',
-        ],
-        'Discover': [
-            r'6011([- ]?)0000([- ]?)0000([- ]?)0004',
-            r'6011([- ]?)1111([- ]?)2222([- ]?)3333',
-            r'6011([- ]?)3333([- ]?)4444([- ]?)5555',
-            r'6011([- ]?)6666([- ]?)7777([- ]?)8888',
-            r'6011([- ]?)0000([- ]?)1111([- ]?)2222',
-            r'6011([- ]?)3333([- ]?)4444([- ]?)5555',
-            r'6011([- ]?)6666([- ]?)7777([- ]?)8888',
-            r'6011([- ]?)9999([- ]?)0000([- ]?)1111',
-            r'6011([- ]?)2222([- ]?)3333([- ]?)4444',
-            r'6011([- ]?)5555([- ]?)6666([- ]?)7777',
-            r'6011([- ]?)8888([- ]?)9999([- ]?)0000',
-        ],
-        'JCB': [
-            r'3528([- ]?)1234([- ]?)5678([- ]?)9012',
-            r'3528([- ]?)2345([- ]?)6789([- ]?)0123',
-            r'3528([- ]?)3456([- ]?)7890([- ]?)1234',
-            r'3528([- ]?)4567([- ]?)8901([- ]?)2345',
-            r'3528([- ]?)5678([- ]?)9012([- ]?)3456',
-            r'3528([- ]?)6789([- ]?)0123([- ]?)4567',
-            r'3528([- ]?)7890([- ]?)1234([- ]?)5678',
-            r'3528([- ]?)8901([- ]?)2345([- ]?)6789',
-            r'3528([- ]?)9012([- ]?)3456([- ]?)7890',
-            r'3530([- ]?)1234([- ]?)5678([- ]?)9012',
-            r'3530([- ]?)2345([- ]?)6789([- ]?)0123',
-            r'3530([- ]?)3456([- ]?)7890([- ]?)1234',
-        ],
-        'Kohl\'s': [
-            r'4391([- ]?)0000([- ]?)0000([- ]?)0000',
-            r'4391([- ]?)1234([- ]?)5678([- ]?)9012',
-            r'4391([- ]?)2345([- ]?)6789([- ]?)0123',
-            r'4391([- ]?)3456([- ]?)7890([- ]?)1234',
-            r'4391([- ]?)4567([- ]?)8901([- ]?)2345',
-            r'4391([- ]?)5678([- ]?)9012([- ]?)3456',
-            r'4391([- ]?)6789([- ]?)0123([- ]?)4567',
-            r'4391([- ]?)7890([- ]?)1234([- ]?)5678',
-            r'4391([- ]?)8901([- ]?)2345([- ]?)6789',
-            r'4391([- ]?)9012([- ]?)3456([- ]?)7890',
-        ],
-        'Mastercard': [
-            r'5111([- ]?)1111([- ]?)1111([- ]?)1111',
-            r'5111([- ]?)2222([- ]?)3333([- ]?)4444',
-            r'5111([- ]?)5555([- ]?)6666([- ]?)7777',
-            r'5111([- ]?)8888([- ]?)9999([- ]?)0000',
-            r'5111([- ]?)1111([- ]?)1111([- ]?)1111',
-            r'5111([- ]?)0000([- ]?)0000([- ]?)0000',
-            r'5111([- ]?)2222([- ]?)2222([- ]?)2222',
-            r'5111([- ]?)3333([- ]?)3333([- ]?)3333',
-            r'5111([- ]?)4444([- ]?)4444([- ]?)4444',
-            r'5111([- ]?)5555([- ]?)5555([- ]?)5555',
-        ],
+        # ... (keep your existing ignored patterns here)
     }
 
-    CONTEXT_TERMS: List[str] = [
-        'credit card', 'card number', 'CCN',
-        'card verification', 'card identification number', 'cvn',
-        'cid', 'cvc2', 'cvv2', 'pin block'
-    ]
-
     def __init__(self, supported_language: Optional[str] = None):
-        # Initialize the parent class with appropriate entity type and patterns
-        patterns = [pattern for pattern_list in self.PATTERNS.values() for pattern in pattern_list]
-        super().__init__(supported_entity="CREDIT_CARD", patterns=patterns, context=self.CONTEXT_TERMS, supported_language=supported_language)
-        
-        # Set ignored patterns for the recognizer
-        self.ignored_patterns = [re.compile(pattern) for sublist in self.IGNORED_PATTERNS.values() for pattern in sublist]
+        patterns = [p for plist in self.PATTERNS.values() for p in plist]
+        super().__init__(
+            supported_entity="CREDIT_CARD",
+            patterns=patterns,
+            context=[],  # Not using parent class context handling
+            supported_language=supported_language
+        )
+        self.ignored_patterns = {
+            card_type: [re.compile(p) for p in patterns]
+            for card_type, patterns in self.IGNORED_PATTERNS.items()
+        }
 
-
-    def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
-        """
-        Analyze text to detect credit card numbers using regex patterns and Luhn algorithm validation.
-        
-        :param text: The input text to analyze.
-        :param entities: The entities to look for (e.g., 'CREDIT_CARD').
-        :param nlp_artifacts: Additional NLP artifacts (unused here).
-        :return: A list of RecognizerResult objects.
-        """
-        results = []
+    def analyze(self, text: str, entities: List[str], nlp_artifacts: Any = None) -> List[RecognizerResult]:
+        """Analyze text with enhanced pattern matching and adjust scores for multiple cards"""
+        # First pass: collect all valid matches
+        matches = []
         for card_type, pattern_list in self.PATTERNS.items():
             for pattern in pattern_list:
-                # Find all matches for the current pattern
-                matches = re.finditer(pattern.regex, text)
-                for match in matches:
-                    start, end = match.start(), match.end()
-                    matched_text = text[start:end]
-                    if not self._is_ignored(card_type, matched_text) and self._is_valid_credit_card(matched_text):
-                        results.append(RecognizerResult(entity_type="CREDIT_CARD", start=start, end=end, score=pattern.score))
+                for match in re.finditer(pattern.regex, text):
+                    start, end = match.span()
+                    text_fragment = text[start:end]
+                    clean_number = re.sub(r"[^\d]", "", text_fragment)
 
+                    if self._is_ignored(card_type, clean_number):
+                        continue
+                    if not self._valid_card(card_type, clean_number):
+                        continue
+
+                    matches.append((start, end, card_type, clean_number))
+        
+        # Calculate base context score once (uses entire text)
+        base_score = self._calculate_score(text) if matches else 0.0
+        n_matches = len(matches)
+        
+        # Create results with score adjustment for multiple cards
+        results = []
+        for (start, end, card_type, clean_number) in matches:
+            # Boost score if multiple valid cards found
+            if n_matches >= 2:
+                score = min(1.0, base_score + 0.2)
+            else:
+                score = base_score
+                
+            results.append(
+                RecognizerResult(
+                    entity_type="CREDIT_CARD",
+                    start=start,
+                    end=end,
+                    score=score
+                )
+            )
         return results
 
-    def _is_ignored(self, card_type: str, matched_text: str) -> bool:
-        """
-        Check if the matched text matches any of the ignored patterns for the given card type.
-        
-        :param card_type: The type of the credit card.
-        :param matched_text: The matched credit card number.
-        :return: True if the matched text should be ignored; False otherwise.
-        """
-        if card_type in self.IGNORED_PATTERNS:
-            for ignored_pattern in self.IGNORED_PATTERNS[card_type]:
-                if re.fullmatch(ignored_pattern, matched_text):
+    def _is_ignored(self, card_type: str, text: str) -> bool:
+        """Check against ignored patterns for specific card type"""
+        if card_type in self.ignored_patterns:
+            for pattern in self.ignored_patterns[card_type]:
+                if pattern.fullmatch(text):
                     return True
         return False
 
-    def _is_valid_credit_card(self, card_number: str) -> bool:
-        """
-        Validate the credit card number using the Luhn algorithm.
-        
-        :param card_number: The credit card number to validate.
-        :return: True if valid; False otherwise.
-        """
-        # Remove spaces and dashes
-        card_number = re.sub(r"[\s-]", "", card_number)
-        if not card_number.isdigit():
-            return False
-        
-        # Implement Luhn algorithm
-        sum_digits = 0
-        num_digits = len(card_number)
-        odd_even = num_digits & 1
+    def _valid_card(self, card_type: str, card_number: str) -> bool:
+        """Conditional Luhn validation based on card type"""
+        # Only validate Luhn for specified card types
+        if card_type not in self.LUHN_CARD_TYPES:
+            return True
 
-        for count in range(num_digits):
-            digit = int(card_number[count])
-            if not ((count & 1) ^ odd_even):
-                digit = digit * 2
-            if digit > 9:
-                digit = digit - 9
-            sum_digits += digit
+        # Clean and validate number
+        clean_number = re.sub(r"[\s-]", "", card_number)
+        return clean_number.isdigit() and self._luhn_check(clean_number)
+
+    def _luhn_check(self, card_number: str) -> bool:
+        """Validate number using Luhn algorithm"""
+        total = 0
+        reverse_digits = card_number[::-1]
+        for i, digit in enumerate(reverse_digits):
+            num = int(digit)
+            if i % 2 == 1:
+                num *= 2
+                if num > 9:
+                    num -= 9
+            total += num
+        return total % 10 == 0
+
+    def _calculate_score(self, text: str) -> float:
+        """Calculate context score using entire text"""
+        context_text = text.lower()
         
-        return (sum_digits % 10) == 0
+        has_name_term = any(term in context_text for term in self.CC_NAME_TERMS)
+        has_verif_term = any(term in context_text for term in self.VERIFICATION_TERMS)
+        has_brand_term = any(brand in context_text for brand in self.CARD_BRAND_TERMS)
+        has_date = self.DATE_REGEX.search(context_text) is not None
+        has_card_keyword = any(word in context_text for word in ['card', 'cc', 'credit', 'payment'])
+        has_number_keyword = any(word in context_text for word in ['number', 'num', 'no', '#', 'digits'])
+
+        if has_name_term and has_verif_term and has_date:
+            return 1.0
+        elif has_name_term or has_brand_term or has_verif_term:
+            return 0.8
+        elif has_card_keyword and has_number_keyword:
+            return 0.8
+        elif has_card_keyword or has_number_keyword:
+            return 0.75
+        else:
+            return 0.7

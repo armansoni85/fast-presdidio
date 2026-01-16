@@ -4,28 +4,59 @@ from typing import List, Optional
 
 class WashingtonStateRecognizer(PatternRecognizer):
     """
-    Recognizer for detecting Washington-specific personal data including Credit Card Numbers,
-    Credit Card Track Data, Social Security Numbers, and Washington Driver's License Numbers.
+    Recognizes Washington-specific sensitive data including:
+    - All US Social Security Numbers (SSN)
+    - All credit card numbers (with Luhn validation)
+    - Washington Driver's License numbers (both regular and enhanced formats)
+    - Credit Card Track Data
     """
 
-    # Patterns for detecting Washington-specific personal data
-    CREDIT_CARD_PATTERN = r"\b(?:(?:card\s*number|credit\s*card|ccn|account\s*number|payment\s*card)\s*[:-]?\s*)?(?:4[0-9]{3}[-\s]?[0-9]{4}[-\s]?[0-9]{4}[-\s]?[0-9]{4}|5[1-5][0-9]{2}[-\s]?[0-9]{4}[-\s]?[0-9]{4}[-\s]?[0-9]{4}|3[47][0-9]{2}[-\s]?[0-9]{6}[-\s]?[0-9]{5}|6(?:011|5[0-9]{2})[0-9]{12}|(?:2131|1800|35\d{3})\d{11})(?:\s*(?:number|credit\s*card|ccn|payment\s*card))?\b"  # Detects credit card numbers with spaces/dashes
-    CCN_TRACK_DATA_PATTERN = r'Name\"\s*s\s\d+\s\"(?P<name>[\w\s\-]+)\".*?Credit_Card_Number\"\s*s\s\d+\s\"(?P<ccn>\d+)\".*?Issuer\"\s*s\s\d+\s\"(?P<issuer>\w+)\".*?Expiry[_\s]Date\"\s*s\s\d+\s\"(?P<expiry>\d{2}\\\/\d{2})\".*?cvv\"\s*s\s\d+\s\"(?P<cvv>\d{3})\"'  # Detects structured CCN track data
-    WASHINGTON_SSN_PATTERN = r"\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b"  # Detects valid Washington SSNs (same as other U.S. SSNs)
-    WASHINGTON_DL_PATTERN = r"\bWDL[A-Z0-9]{9}[A-Z]{2}\b"  # Simplified Washington Driver's License pattern
+    # Enhanced patterns for comprehensive detection
+    CREDIT_CARD_PATTERN = r"\b(?:4[0-9]{3}(?:[-\s]?[0-9]{4}){3}|5[1-5][0-9]{2}(?:[-\s]?[0-9]{4}){3}|3[47][0-9]{2}[-\s]?[0-9]{6}[-\s]?[0-9]{5}|6(?:011|5[0-9]{2})(?:[-\s]?[0-9]{4}){3}|(?:2131|1800|35\d{3})\d{11})\b"
+    CCN_TRACK_DATA_PATTERN = r"(?:%?[Bb]?\d{1,19}\^[^\^]{2,26}\^(?:\d{7}|\d{4}\^\d{3})[^?]+\??|;\d{1,19}=\d{4}\d{3}[^?]+\??)"
+    SSN_PATTERN = r"\b(?!000|666|9\d{2})\d{3}[-\s]?(?!00)\d{2}[-\s]?(?!0000)\d{4}\b"
+    WA_DL_ENHANCED_PATTERN = r"\bWDL[A-Z0-9]{9}\b"
+    WA_DL_REGULAR_PATTERN = r"\b[A-Z]{1,7}\*?[A-Z]?\d{4,9}\b"
 
-    # Common context terms related to Washington-based sensitive data
+    # Comprehensive context terms covering all entities
     CONTEXT_TERMS: List[str] = [
-        "Washington", "WA", "Washington state", "credit card", "card number", "social security", "SSN",
-        "driver's license", "Washington driver's license", "Washington DL", "track data", "CVV", "expiry date"
+        # SSN context
+        "social security", "SSN", "SS#", "SSN#", "social", "security number", 
+        "tax ID", "tax identification", "TIN", "social insurance",
+        
+        # Credit card context
+        "credit card", "card number", "CCN", "CC#", "account number", 
+        "payment card", "bank card", "visa", "mastercard", "amex", "discover",
+        "cardholder", "card holder", "expiration", "expiry", "exp date", 
+        "valid thru", "valid through", "cvv", "cvv2", "cid", "csc", "ccv",
+        
+        # Track data context
+        "track data", "track1", "track2", "track 1", "track 2", 
+        "payment track", "card track", "magnetic stripe", 
+        
+        # Driver's license context
+        "driver's license", "drivers license", "driver license", "DL#", 
+        "license number", "Washington DL", "WA DL", "WDL", "DOL", 
+        "department of licensing", "driver id", "driver identification",
+        "photo license", "state ID", "state identification",
+        
+        # Washington-specific context
+        "Washington", "WA", "Washington state", "Seattle", "Spokane", "Tacoma",
+        "Vancouver", "Bellevue", "Olympia", "Evergreen State", "WA DOL",
+        "King County", "Pierce County", "Snohomish County", "Spokane County",
+        
+        # General financial context
+        "payment", "billing", "account", "transaction", "finance", "financial",
+        "banking", "bank", "debit", "credit", "charge card", "card payment"
     ]
 
     def __init__(self, supported_language: Optional[str] = None):
         patterns = [
-            Pattern("Washington Credit Card Number", self.CREDIT_CARD_PATTERN, 0.85),
-            Pattern("Washington CCN Track Data", self.CCN_TRACK_DATA_PATTERN, 0.95),
-            Pattern("Washington SSN", self.WASHINGTON_SSN_PATTERN, 0.9),
-            Pattern("Washington Driver's License", self.WASHINGTON_DL_PATTERN, 0.8)
+            Pattern("Credit Card Number", self.CREDIT_CARD_PATTERN, 0.85),
+            Pattern("CCN Track Data", self.CCN_TRACK_DATA_PATTERN, 0.95),
+            Pattern("SSN", self.SSN_PATTERN, 0.9),
+            Pattern("WA Enhanced Driver's License", self.WA_DL_ENHANCED_PATTERN, 0.8),
+            Pattern("WA Regular Driver's License", self.WA_DL_REGULAR_PATTERN, 0.7)
         ]
         super().__init__(
             supported_entity="US_WASB6043",
@@ -34,28 +65,60 @@ class WashingtonStateRecognizer(PatternRecognizer):
             supported_language=supported_language
         )
 
-    def validate_ccn(self, ccn: str) -> bool:
+    def validate(self, pattern: Pattern, text: str) -> Optional[RecognizerResult]:
         """
-        Validate credit card number using the Luhn algorithm.
+        Validate pattern matches with entity-specific checks
         """
-        def luhn_checksum(card_number: str) -> bool:
-            def digits_of(n):
-                return [int(d) for d in str(n)]
-            digits = digits_of(card_number)
-            odd_digits = digits[-1::-2]
-            even_digits = digits[-2::-2]
-            checksum = sum(odd_digits)
-            for d in even_digits:
-                checksum += sum(digits_of(d * 2))
-            return checksum % 10 == 0
+        # First get base result from parent class
+        base_result = super().validate(pattern, text)
+        if not base_result:
+            return None
 
-        cleaned_ccn = re.sub(r"\D", "", ccn)  # Remove non-digit characters
-        return luhn_checksum(cleaned_ccn)
+        # Extract matched text
+        matched_text = text[base_result.start:base_result.end]
 
-# Sample input text
-# text = """
-# Bob Smith from Washington has the following information to report. 
-# His credit card number is 4316020000630490 and Washington driver's license WDL123456789AA. 
-# He reports his social security number is 260-53-2093. Additionally, his credit card track data: 
-# Name: "John Doe", Credit_Card_Number: "5500005555555559", Issuer: "Mastercard", Expiry_Date: "12/29", CVV: "123".
-# """
+        # Entity-specific validation
+        if pattern.name == "Credit Card Number":
+            if not self._validate_ccn(matched_text):
+                return None
+        elif pattern.name == "SSN":
+            if not self._validate_ssn(matched_text):
+                return None
+
+        # Return the validated result
+        return base_result
+
+    def _validate_ccn(self, ccn: str) -> bool:
+        """Validate credit card number using Luhn algorithm"""
+        digits = [int(d) for d in re.sub(r"\D", "", ccn)]
+        if len(digits) < 13 or len(digits) > 19:
+            return False
+            
+        checksum = 0
+        parity = len(digits) % 2
+        for i, digit in enumerate(digits):
+            if i % 2 == parity:
+                digit *= 2
+                if digit > 9:
+                    digit -= 9
+            checksum += digit
+        return checksum % 10 == 0
+
+    def _validate_ssn(self, ssn: str) -> bool:
+        """Validate SSN by checking reserved ranges"""
+        digits = re.sub(r"\D", "", ssn)
+        if len(digits) != 9:
+            return False
+            
+        area = int(digits[0:3])
+        group = int(digits[3:5])
+        serial = int(digits[5:9])
+        
+        # Validate ranges (SSA rules)
+        if area == 0 or area == 666 or (900 <= area <= 999):
+            return False
+        if group == 0 or group > 99:
+            return False
+        if serial == 0 or serial > 9999:
+            return False
+        return True

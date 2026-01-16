@@ -1,12 +1,15 @@
 import re
-from typing import Optional, List
-from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 import logging
+from typing import Optional, List
+from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult, AnalysisExplanation
 
 logger = logging.getLogger("presidio-analyzer")
 
+
 class BFSInvestCustomAccountRecognizer(PatternRecognizer):
-    logger.info("Initializing Custom Account Number Recognizer...")
+    """
+    Custom recognizer for BFSInvest account numbers loaded from a file.
+    """
 
     def __init__(
         self,
@@ -14,37 +17,100 @@ class BFSInvestCustomAccountRecognizer(PatternRecognizer):
         context: Optional[List[str]] = None,
         supported_language: str = "en",
         supported_entity: str = "BFSInvest_CUSTOM_ACCOUNT",
-        account_list_file: str = "/usr/share/data/bgf_custom_acc.txt"
+        account_list_file: str = "/usr/share/data/bgf_custom_acc.txt",
+        enable_case_insensitivity: bool = True,
     ):
-        # Load the custom account numbers from the file
+        # Define early to avoid AttributeError before super()
+        self.supported_entity = supported_entity
+        self.supported_language = supported_language
+        self.context = context or ["account", "id", "bfsinvest", "custom acc"]
+        self.enable_case_insensitivity = enable_case_insensitivity
+
+        # Load account list
         self.account_numbers = self._load_account_numbers(account_list_file)
+        if not self.account_numbers:
+            logger.warning(f"No valid account numbers loaded from {account_list_file}")
 
-        # Create a regex pattern to match any of the custom account numbers
-        account_pattern = "|".join(re.escape(acc) for acc in self.account_numbers)
-        pattern = Pattern("Custom Account Number", rf"\b({account_pattern})\b", 1.0)  # High confidence for any match
+        # Build regex pattern
+        account_pattern = "|".join(re.escape(acc) for acc in self.account_numbers) or "PLACEHOLDER"
+        flags = re.IGNORECASE if enable_case_insensitivity else 0
+        regex = re.compile(
+            rf"""\b(?:account|id|bfsinvest)[\s:#-]*({account_pattern})\b""",
+            re.VERBOSE | flags,
+        )
 
-        patterns = [pattern] if not patterns else patterns
+        pattern = Pattern(name=supported_entity, regex=regex, score=0.85)
+
+        # Call super init AFTER defining self fields
         super().__init__(
             supported_entity=supported_entity,
-            patterns=patterns,
-            context=context,
+            patterns=[pattern],
+            context=self.context,
             supported_language=supported_language,
         )
 
     def _load_account_numbers(self, file_path: str) -> List[str]:
-        """
-        Load the list of custom account numbers from the provided file.
-        """
+        """Load and validate account numbers."""
         try:
-            with open(file_path, 'r') as file:
-                return [line.strip() for line in file.readlines() if line.strip()]
+            with open(file_path, "r") as file:
+                return [line.strip() for line in file if line.strip()]
+        except FileNotFoundError:
+            logger.error(f"Account list file not found: {file_path}")
+            return []
         except Exception as e:
-            logger.error(f"Failed to load account numbers from {file_path}: {e}")
+            logger.exception(f"Error loading accounts: {str(e)}")
             return []
 
-    def analyze(
-        self, text: str, entities: List[str], nlp_artifacts=None
-    ) -> List[RecognizerResult]:
-        logger.info(f"Analyzing text for Custom Account Numbers")
-        results = super().analyze(text, entities, nlp_artifacts)
+    def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
+        if not self.account_numbers:
+            logger.debug("Skipping analysis - no account numbers available")
+            return []
+
+        if len(self.account_numbers) > 1000:
+            return self._analyze_large_list(text)
+
+        return super().analyze(text, entities, nlp_artifacts)
+
+    def _analyze_large_list(self, text: str) -> List[RecognizerResult]:
+        results = []
+        account_set = {acc.lower() for acc in self.account_numbers}
+        words = re.split(r"\s+", text)
+
+        for word in words:
+            clean = re.sub(r"^\W+|\W+$", "", word)
+            if not clean:
+                continue
+            candidate = clean.lower() if self.enable_case_insensitivity else clean
+
+            if candidate in account_set:
+                start = text.find(clean)
+                end = start + len(clean)
+
+                # Build proper analysis explanation object
+                explanation = AnalysisExplanation(
+                    recognizer=self.__class__.__name__,
+                    original_score=self.patterns[0].score,
+                    textual_explanation=f"Matched account number '{clean}' from loaded list.",
+                    pattern_name=self.patterns[0].name,
+                )
+                explanation.set_supportive_context_word(clean)
+
+                logger.debug(f"[BFSInvestCustomAccountRecognizer] Matched account: {clean}")
+
+                results.append(
+                    RecognizerResult(
+                        entity_type=self.supported_entity,
+                        start=start,
+                        end=end,
+                        score=self.patterns[0].score,
+                        analysis_explanation=explanation,
+                    )
+                )
         return results
+
+    def validate_result(self, pattern_text: str) -> bool:
+        """Validate matched account against loaded list."""
+        if self.enable_case_insensitivity:
+            return any(pattern_text.lower() == acc.lower() for acc in self.account_numbers)
+        return pattern_text in self.account_numbers
+

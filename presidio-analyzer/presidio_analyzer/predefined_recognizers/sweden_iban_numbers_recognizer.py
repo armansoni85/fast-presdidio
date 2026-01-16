@@ -8,26 +8,24 @@ logger = logging.getLogger("presidio-analyzer")
 class SwedenIBANRecognizer(PatternRecognizer):
     logger.info("Initializing Sweden IBAN Recognizer...")
 
-    # Define patterns for Sweden IBAN Numbers
     PATTERNS = [
         Pattern(
             "Sweden IBAN - Medium Confidence",
-            r"\bSE\d{2}\d{3}\d{17}\b",  # Pattern for SE followed by 22 digits (2 check digits, 3 bank code, 17 account digits)
-            0.5  # Medium confidence score for the pattern match
+            r"\bSE\d{2}(?:[-\s]*\d{4}){5}\b",  # Allows flexible formatting
+            0.5
         )
     ]
 
-    # Context keywords for IBAN
     CONTEXT = [
-        "IBAN", "Sweden IBAN", "international bank account number", "bankkonto", "kontonummer", 
-        "nummer IBAN", "IBAN nummer", "bank code", "bank identifier"
+        "IBAN", "Sweden IBAN", "international bank account number", "bankkonto",
+        "kontonummer", "nummer IBAN", "IBAN nummer", "bank code", "bank identifier"
     ]
 
     def __init__(
         self,
         patterns: Optional[List[Pattern]] = None,
         context: Optional[List[str]] = None,
-        supported_language: str = "sv",  # Supports Swedish and English
+        supported_language: str = "sv",
         supported_entity: str = "SWEDEN_IBAN",
     ):
         patterns = patterns if patterns else self.PATTERNS
@@ -42,19 +40,50 @@ class SwedenIBANRecognizer(PatternRecognizer):
     def analyze(
         self, text: str, entities: List[str], nlp_artifacts=None
     ) -> List[RecognizerResult]:
-        logger.info(f"Analyzing text for Sweden IBAN: {text}")
+        logger.debug(f"Analyzing text for Sweden IBAN: {text}")
         results = super().analyze(text, entities, nlp_artifacts)
-        
-        for result in results:
-            iban_number = text[result.start:result.end]
-            logger.debug(f"Detected IBAN: {iban_number}, Confidence: {result.score}")
+        enhanced_results = []
 
-            # Check if any IBAN-related terms exist in the nearby text
-            nearby_text = text[max(0, result.start - 100):min(len(text), result.end + 100)]
-            if any(keyword in nearby_text.lower() for keyword in self.CONTEXT):
-                logger.info(f"Context keywords found near IBAN: {iban_number}, increasing confidence.")
-                result.score = 1.0  # Increase confidence to high if context keywords are found
+        for result in results:
+            iban_candidate = text[result.start:result.end]
+            logger.debug(f"Detected IBAN candidate: {iban_candidate}")
+
+            if self._validate_iban(iban_candidate):
+                nearby_text = text[max(0, result.start - 100):min(len(text), result.end + 100)].lower()
+                if any(keyword.lower() in nearby_text for keyword in self.CONTEXT):
+                    logger.info("Valid IBAN with context — assigning high confidence")
+                    result.score = 1.0
+                else:
+                    logger.info("Valid IBAN without context — assigning medium confidence")
+                    result.score = 0.7
             else:
-                result.score = 0.5  # Medium confidence for pattern match only
-            
-        return results
+                logger.debug("Invalid IBAN checksum — discarding result")
+                continue  # Skip invalid IBANs
+
+            enhanced_results.append(result)
+
+        return enhanced_results
+
+    def _validate_iban(self, iban: str) -> bool:
+        """Validate Swedish IBAN structure and checksum."""
+        # Clean and normalize input
+        iban_clean = re.sub(r'[^A-Z0-9]', '', iban.upper())
+        
+        # Verify length and country code
+        if len(iban_clean) != 24 or not iban_clean.startswith('SE'):
+            return False
+
+        # Validate checksum
+        try:
+            rearranged = iban_clean[4:] + iban_clean[:4]
+            remainder = 0
+            for char in rearranged:
+                num = int(char, 36)
+                if num < 10:
+                    remainder = (remainder * 10 + num) % 97
+                else:
+                    remainder = (remainder * 100 + num) % 97
+            return remainder == 1
+        except Exception as e:
+            logger.error(f"Validation error for {iban}: {e}")
+            return False

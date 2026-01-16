@@ -3,14 +3,17 @@ from typing import List, Optional
 import re
 
 class NetherlandsVATRecognizer(PatternRecognizer):
-    # Define the pattern for Netherlands VAT numbers: 9 digits, 'B', and 3 digits (total 14 alphanumeric characters)
+    # Microsoft Purview pattern: NL prefix + 9 digits + 'B' + 2 digits with optional separators
     PATTERNS = [
-        Pattern("Netherlands VAT Number", r"\b\d{9}B\d{2}\b", 0.5)  # Medium confidence by default
+        Pattern(
+            "Netherlands VAT Number",
+            r"\b[Nn][Ll][\s.-]?\d{9}[\s.-]?[Bb]\d{2}\b",
+            0.5  # Base score (medium)
+        )
     ]
 
-    # Keywords related to Netherlands VAT numbers
     CONTEXT_KEYWORDS = [
-        "btw", "vat number", "vat id", "Netherlands VAT", "BTW-nummer", "btw-id", 
+        "btw", "vat number", "vat id", "Netherlands VAT", "BTW-nummer", "btw-id",
         "btw nummer", "btw identificatienummer"
     ]
 
@@ -22,60 +25,50 @@ class NetherlandsVATRecognizer(PatternRecognizer):
             context=self.CONTEXT_KEYWORDS
         )
 
-    def enhance_confidence(self, text: str, pattern_result: RecognizerResult) -> RecognizerResult:
-        """
-        Enhance confidence based on proximity to context keywords.
-        """
-        context_window = 50  # Number of characters before and after the detected VAT number
-        start, end = pattern_result.start, pattern_result.end
-        surrounding_text = text[max(0, start - context_window):min(len(text), end + context_window)].lower()
-
-        # Check for context keywords
-        context_present = any(keyword.lower() in surrounding_text for keyword in self.CONTEXT_KEYWORDS)
-
-        # Adjust confidence based on the presence of context
-        if context_present:
-            pattern_result.score = 0.9  # High confidence if keywords are present
-        else:
-            pattern_result.score = 0.5  # Medium confidence if no keywords are present
-
-        return pattern_result
-
-    def validate_checksum(self, vat_number: str) -> bool:
-        """
-        Validate the first 9 digits of the Netherlands VAT number using the Modulus 11 checksum.
-        """
-        if len(vat_number) != 14 or vat_number[9] != 'B':
-            return False
-        
-        digits = vat_number[:9]
-        if not digits.isdigit():
-            return False
-        
-        # Perform Modulus 11 checksum validation on the first 9 digits
-        total_sum = 0
-        for index, digit in enumerate(digits):
-            total_sum += int(digit) * (9 - index)  # Multiply by position weight (9, 8, ..., 1)
-
-        checksum_valid = total_sum % 11 == 0
-        return checksum_valid
-
     def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
-        """
-        Override the analyze method to enhance results with contextual information and checksum validation.
-        """
         results = super().analyze(text, entities, nlp_artifacts)
-
-        # Iterate over results and apply checksum validation and confidence enhancement
         enhanced_results = []
+
         for result in results:
-            vat_number = text[result.start:result.end]
-            
-            if self.validate_checksum(vat_number):
-                result = self.enhance_confidence(text, result)
+            vat_number_raw = text[result.start:result.end]
+            normalized = self._normalize_vat(vat_number_raw)
+
+            if self._validate_checksum(normalized):
+                # Boost score based on context
+                result = self._enhance_confidence(text, result, high_base=True)
             else:
-                result.score = 0.0  # Invalid VAT number due to failed checksum
-            
+                result.score = 0.0
+
             enhanced_results.append(result)
 
         return enhanced_results
+
+    def _normalize_vat(self, vat: str) -> str:
+        """Remove separators and make uppercase."""
+        return re.sub(r'[\s.-]', '', vat).upper()
+
+    def _validate_checksum(self, vat_number: str) -> bool:
+        """
+        Validate using Modulus 11 on first 9 digits (NLxxxxxxxxxBxx).
+        """
+        match = re.match(r'^NL(\d{9})B\d{2}$', vat_number)
+        if not match:
+            return False
+
+        digits = match.group(1)
+        total = sum(int(digits[i]) * (9 - i) for i in range(9))
+        return total % 11 == 0
+
+    def _enhance_confidence(self, text: str, result: RecognizerResult, high_base: bool = False) -> RecognizerResult:
+        """Boost score if context keyword found nearby."""
+        window = 50
+        surrounding = text[max(0, result.start - window):min(len(text), result.end + window)].lower()
+        context_found = any(k.lower() in surrounding for k in self.CONTEXT_KEYWORDS)
+
+        if context_found:
+            result.score = 1.0 if high_base else 0.9
+        else:
+            result.score = 0.7 if high_base else 0.5
+
+        return result
+

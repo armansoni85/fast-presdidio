@@ -1,0 +1,13 @@
+[Unit]
+Description=Kafka Service
+After=zookeeper.service
+
+[Service]
+ExecStart=/opt/kafka/bin/kafka-server-start.sh /opt/kafka/config/server.properties
+ExecStop=/opt/kafka/bin/kafka-server-stop.sh
+Restart=always
+User=asoni
+
+[Install]
+WantedBy=multi-user.target
+

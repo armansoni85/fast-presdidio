@@ -1,34 +1,28 @@
 from typing import List, Optional
-
-from presidio_analyzer import Pattern, PatternRecognizer
+from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
+from presidio_analyzer.nlp_engine import NlpArtifacts
 
 
 class ItFiscalCodeRecognizer(PatternRecognizer):
     """
-    Recognizes IT Fiscal Code using regex.
-
-    :param patterns: List of patterns to be used by this recognizer
-    :param context: List of context words to increase confidence in detection
-    :param supported_language: Language this recognizer supports
-    :param supported_entity: The entity this recognizer can detect
+    Recognizes Italian Fiscal Code (Codice Fiscale) using regex detection
+    and checksum validation.
     """
 
     PATTERNS = [
         Pattern(
             "Fiscal Code",
-            (
-                r"(?i)((?:[A-Z][AEIOU][AEIOUX]|[AEIOU]X{2}"
-                r"|[B-DF-HJ-NP-TV-Z]{2}[A-Z]){2}"
-                r"(?:[\dLMNP-V]{2}(?:[A-EHLMPR-T](?:[04LQ][1-9MNP-V]|[15MR][\dLMNP-V]"
-                r"|[26NS][0-8LMNP-U])|[DHPS][37PT][0L]|[ACELMRT][37PT][01LM]"
-                r"|[AC-EHLMPR-T][26NS][9V])|(?:[02468LNQSU][048LQU]"
-                r"|[13579MPRTV][26NS])B[26NS][9V])(?:[A-MZ][1-9MNP-V][\dLMNP-V]{2}"
-                r"|[A-M][0L](?:[1-9MNP-V][\dLMNP-V]|[0L][1-9MNP-V]))[A-Z])"
-            ),
-            0.3,
+            r"\b([A-Z0-9]{16})\b",  # simplified match, real check via checksum
+            0.5,  # base confidence slightly higher than 0.3
         ),
     ]
-    CONTEXT = ["codice fiscale", "cf"]
+
+    CONTEXT = [
+        "codice fiscale", "cf", "fiscal code", "tax code", 
+        "italian fiscal code", "italian tax code", "cf:",
+        "codice fiscale:", "tax id", "fiscal id", "cod.fisc.",
+        "numero fiscale"
+    ]
 
     def __init__(
         self,
@@ -46,142 +40,75 @@ class ItFiscalCodeRecognizer(PatternRecognizer):
             supported_language=supported_language,
         )
 
-    def validate_result(self, pattern_text: str) -> Optional[bool]:
+    def validate_result(self, pattern_text: str) -> bool:
         """
-        Validate the pattern logic e.g., by running checksum on a detected pattern.
+        Validate fiscal code using checksum algorithm.
+        """
 
-        :param pattern_text: the text to validated.
-        Only the part in text that was detected by the regex engine
-        :return: A bool indicating whether the validation was successful.
-        """
-        pattern_text = pattern_text.upper()
-        control = pattern_text[-1]
+        pattern_text = pattern_text.upper().strip()
+
+        if len(pattern_text) != 16:
+            return False
+
+        control_char = pattern_text[-1]
         text_to_validate = pattern_text[:-1]
-        odd_values = text_to_validate[0::2]
-        even_values = text_to_validate[1::2]
 
-        # Odd values
         map_odd = {
-            "0": 1,
-            "1": 0,
-            "2": 5,
-            "3": 7,
-            "4": 9,
-            "5": 13,
-            "6": 15,
-            "7": 17,
-            "8": 19,
-            "9": 21,
-            "A": 1,
-            "B": 0,
-            "C": 5,
-            "D": 7,
-            "E": 9,
-            "F": 13,
-            "G": 15,
-            "H": 17,
-            "I": 19,
-            "J": 21,
-            "K": 2,
-            "L": 4,
-            "M": 18,
-            "N": 20,
-            "O": 11,
-            "P": 3,
-            "Q": 6,
-            "R": 8,
-            "S": 12,
-            "T": 14,
-            "U": 16,
-            "V": 10,
-            "W": 22,
-            "X": 25,
-            "Y": 24,
-            "Z": 23,
+            "0": 1, "1": 0, "2": 5, "3": 7, "4": 9, "5": 13, "6": 15, "7": 17, "8": 19, "9": 21,
+            "A": 1, "B": 0, "C": 5, "D": 7, "E": 9, "F": 13, "G": 15, "H": 17, "I": 19, "J": 21,
+            "K": 2, "L": 4, "M": 18, "N": 20, "O": 11, "P": 3, "Q": 6, "R": 8, "S": 12, "T": 14,
+            "U": 16, "V": 10, "W": 22, "X": 25, "Y": 24, "Z": 23,
+        }
+
+        map_even = {
+            "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
+            "A": 0, "B": 1, "C": 2, "D": 3, "E": 4, "F": 5, "G": 6, "H": 7, "I": 8, "J": 9,
+            "K": 10, "L": 11, "M": 12, "N": 13, "O": 14, "P": 15, "Q": 16, "R": 17, "S": 18,
+            "T": 19, "U": 20, "V": 21, "W": 22, "X": 23, "Y": 24, "Z": 25,
+        }
+
+        map_mod = {
+            0: "A", 1: "B", 2: "C", 3: "D", 4: "E", 5: "F", 6: "G", 7: "H", 8: "I", 9: "J",
+            10: "K", 11: "L", 12: "M", 13: "N", 14: "O", 15: "P", 16: "Q", 17: "R", 18: "S",
+            19: "T", 20: "U", 21: "V", 22: "W", 23: "X", 24: "Y", 25: "Z",
         }
 
         odd_sum = 0
-        for char in odd_values:
-            odd_sum += map_odd[char]
-
-        # Even values
-        map_even = {
-            "0": 0,
-            "1": 1,
-            "2": 2,
-            "3": 3,
-            "4": 4,
-            "5": 5,
-            "6": 6,
-            "7": 7,
-            "8": 8,
-            "9": 9,
-            "A": 0,
-            "B": 1,
-            "C": 2,
-            "D": 3,
-            "E": 4,
-            "F": 5,
-            "G": 6,
-            "H": 7,
-            "I": 8,
-            "J": 9,
-            "K": 10,
-            "L": 11,
-            "M": 12,
-            "N": 13,
-            "O": 14,
-            "P": 15,
-            "Q": 16,
-            "R": 17,
-            "S": 18,
-            "T": 19,
-            "U": 20,
-            "V": 21,
-            "W": 22,
-            "X": 23,
-            "Y": 24,
-            "Z": 25,
-        }
-
         even_sum = 0
-        for char in even_values:
-            even_sum += map_even[char]
 
-        # Mod value
-        map_mod = {
-            0: "A",
-            1: "B",
-            2: "C",
-            3: "D",
-            4: "E",
-            5: "F",
-            6: "G",
-            7: "H",
-            8: "I",
-            9: "J",
-            10: "K",
-            11: "L",
-            12: "M",
-            13: "N",
-            14: "O",
-            15: "P",
-            16: "Q",
-            17: "R",
-            18: "S",
-            19: "T",
-            20: "U",
-            21: "V",
-            22: "W",
-            23: "X",
-            24: "Y",
-            25: "Z",
-        }
-        check_value = map_mod[((odd_sum + even_sum) % 26)]
+        for i, char in enumerate(text_to_validate):
+            if (i + 1) % 2 == 1:  # odd positions
+                odd_sum += map_odd.get(char, 0)
+            else:  # even positions
+                even_sum += map_even.get(char, 0)
 
-        if check_value == control:
-            result = True
-        else:
-            result = None
+        total = odd_sum + even_sum
+        remainder = total % 26
+        expected_control = map_mod.get(remainder)
 
-        return result
+        return expected_control == control_char
+
+    def analyze(
+        self, text: str, entities: List[str], nlp_artifacts: NlpArtifacts = None
+    ) -> List[RecognizerResult]:
+        results = super().analyze(text, entities, nlp_artifacts)
+        if not results:
+            return results
+
+        text_lower = text.lower()
+        has_context = any(context_word in text_lower for context_word in self.context)
+
+        for result in results:
+            is_valid = self.validate_result(result.text)
+
+            if is_valid and has_context:
+                result.score = 0.9
+            elif is_valid and not has_context:
+                result.score = 0.75
+            elif not is_valid and has_context:
+                result.score = 0.6
+            else:
+                result.score = 0.4
+
+        return results
+

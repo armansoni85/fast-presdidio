@@ -8,79 +8,35 @@ logger = logging.getLogger("presidio-analyzer")
 class EU_IBANRecognizer(PatternRecognizer):
     logger.info("Initializing EU IBAN Recognizer...")
 
-    # Class attributes for IBAN lengths and valid bank codes
     IBAN_LENGTHS = {
-    "AT": 20,  # Austria
-    "BE": 16,  # Belgium
-    "BG": 22,  # Bulgaria
-    "HR": 21,  # Croatia
-    "CY": 28,  # Cyprus
-    "CZ": 24,  # Czech Republic
-    "DK": 18,  # Denmark
-    "EE": 20,  # Estonia
-    "FI": 18,  # Finland
-    "FR": 27,  # France
-    "DE": 22,  # Germany
-    "GR": 27,  # Greece
-    "HU": 28,  # Hungary
-    "IE": 22,  # Ireland
-    "IT": 27,  # Italy
-    "LV": 21,  # Latvia
-    "LT": 20,  # Lithuania
-    "LU": 20,  # Luxembourg
-    "MT": 31,  # Malta
-    "NL": 18,  # Netherlands
-    "PL": 28,  # Poland
-    "PT": 25,  # Portugal
-    "RO": 24,  # Romania
-    "SK": 24,  # Slovakia
-    "SI": 19,  # Slovenia
-    "ES": 24,  # Spain
-    "SE": 24   # Sweden
+        "AT": 20, "BE": 16, "BG": 22, "HR": 21, "CY": 28, "CZ": 24,
+        "DK": 18, "EE": 20, "FI": 18, "FR": 27, "DE": 22, "GR": 27,
+        "HU": 28, "IE": 22, "IT": 27, "LV": 21, "LT": 20, "LU": 20,
+        "MT": 31, "NL": 18, "PL": 28, "PT": 25, "RO": 24, "SK": 24,
+        "SI": 19, "ES": 24, "SE": 24, "GB": 22  # Added GB
     }
-
 
     VALID_BANK_CODES = {
-    "AT": ["BAWA", "OBKL", "RZBA"],  # Austria
-    "BE": ["BBRU", "KBCB"],  # Belgium
-    "BG": ["BUIN", "UBBS"],  # Bulgaria
-    "HR": ["PBZG", "ZABA"],  # Croatia
-    "CY": ["BOCY", "USBK"],  # Cyprus
-    "CZ": ["CEKO", "KOMB", "FIOB"],  # Czech Republic
-    "DK": ["DABA"],  # Denmark
-    "EE": ["LHVB", "HABA"],  # Estonia
-    "FI": ["OKOY", "HELS"],  # Finland
-    "FR": ["BNPP", "CCBP", "CEPA", "CMCI"],  # France
-    "DE": ["DEUT", "COBA", "DRES", "HYVE"],  # Germany
-    "GR": ["ETHN", "ALPH", "EUROB", "PIRE"],  # Greece
-    "HU": ["OTPV"],  # Hungary
-    "IE": ["AIBK", "BOFI", "ULSB"],  # Ireland
-    "IT": ["BCIT", "BROM", "BPPI"],  # Italy
-    "LV": ["HABA", "PARX"],  # Latvia
-    "LT": ["SECB", "KUBL"],  # Lithuania
-    "LU": ["BCEE", "BGLL"],  # Luxembourg
-    "MT": ["VALL", "APS"],  # Malta
-    "NL": ["ABNA", "INGB", "RABO", "SNSB"],  # Netherlands
-    "PL": ["BPKO", "BREX", "BPHK"],  # Poland
-    "PT": ["CGDP", "BCOM", "BBPI"],  # Portugal
-    "RO": ["RZBR", "BRDE"],  # Romania
-    "SK": ["SLSP", "TATR"],  # Slovakia
-    "SI": ["BASI", "LJBASI"],  # Slovenia
-    "ES": ["BBVA", "BSCH", "CAIX", "SABM"],  # Spain
-    "SE": ["HAND", "NDEA", "SWED"]  # Sweden
+        "AT": ["BAWA", "OBKL", "RZBA"], "BE": ["BBRU", "KBCB"], "BG": ["BUIN", "UBBS"],
+        "HR": ["PBZG", "ZABA"], "CY": ["BOCY", "USBK"], "CZ": ["CEKO", "KOMB", "FIOB"],
+        "DK": ["DABA"], "EE": ["LHVB", "HABA"], "FI": ["OKOY", "HELS"],
+        "FR": ["BNPP", "CCBP", "CEPA", "CMCI"], "DE": ["DEUT", "COBA", "DRES", "HYVE"],
+        "GR": ["ETHN", "ALPH", "EUROB", "PIRE"], "HU": ["OTPV"], "IE": ["AIBK", "BOFI", "ULSB"],
+        "IT": ["BCIT", "BROM", "BPPI"], "LV": ["HABA", "PARX"], "LT": ["SECB", "KUBL"],
+        "LU": ["BCEE", "BGLL"], "MT": ["VALL", "APS"], "NL": ["ABNA", "INGB", "RABO", "SNSB"],
+        "PL": ["BPKO", "BREX", "BPHK"], "PT": ["CGDP", "BCOM", "BBPI"], "RO": ["RZBR", "BRDE"],
+        "SK": ["SLSP", "TATR"], "SI": ["BASI", "LJBASI"], "ES": ["BBVA", "BSCH", "CAIX", "SABM"],
+        "SE": ["HAND", "NDEA", "SWED"], "GB": ["BUKB", "NWBK", "BARC", "LOYD"]
     }
 
-
-    # Define patterns for IBANs
     PATTERNS = [
         Pattern(
             "EU IBAN - General Pattern",
-            r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b",  # General IBAN pattern
-            0.5  # Initial confidence score for the pattern match
+            r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b",
+            0.5
         )
     ]
 
-    # Context keywords for IBAN
     CONTEXT = [
         "IBAN", "international bank account number", "numéro de compte",
         "nummer IBAN", "code IBAN", "identifiant bancaire"
@@ -102,72 +58,51 @@ class EU_IBANRecognizer(PatternRecognizer):
 
         for result in results:
             iban_number = text[result.start:result.end]
-            logger.debug(f"Detected IBAN: {iban_number}, Confidence: {result.score}")
-
-            # Remove spaces for checksum validation
             cleaned_iban = re.sub(r"\s+", "", iban_number)
 
-            # Perform checksum and bank code validation
             if self._is_valid_checksum(cleaned_iban):
                 logger.info(f"Valid IBAN: {iban_number}")
-                result.score = 1.0  # High confidence if all validations pass
+                result.score = 1.0
             else:
                 logger.warning(f"Invalid IBAN: {iban_number}")
-                result.score = 0.0  # Invalid IBAN gets a low confidence score
+                result.score = 0.0
         return results
 
     def _has_valid_length(self, iban: str) -> bool:
-        """
-        Validate the length of the IBAN based on the country code.
-        """
         country_code = iban[:2]
         expected_length = self.IBAN_LENGTHS.get(country_code)
-
-        # Log for debugging
-        logger.debug(f"Country Code: {country_code}, IBAN Length: {len(iban)}, Expected Length: {expected_length}")
-
+        if expected_length is None:
+            logger.warning(f"No length defined for country: {country_code}")
+            return False
         return len(iban) == expected_length
 
     def _has_valid_bank_code(self, iban: str) -> bool:
-        """
-        Validate the bank code in the IBAN for the given country.
-        """
         country_code = iban[:2]
-        bank_code = iban[4:8]  # Extract bank code
-
-        # Retrieve valid bank codes for the country
+        bank_code = iban[4:8]
         valid_bank_codes = self.VALID_BANK_CODES.get(country_code)
-
-        # Log for debugging
-        logger.debug(f"Country Code: {country_code}, Bank Code: {bank_code}")
-        logger.debug(f"Valid Bank Codes: {valid_bank_codes}")
-
-        # Return False if no bank codes are defined for the country or if the code is invalid
-        return valid_bank_codes and bank_code in valid_bank_codes
+        if not valid_bank_codes:
+            return True  # Skip if no bank list for country
+        return bank_code in valid_bank_codes
 
     def _is_valid_checksum(self, iban: str) -> bool:
-        """
-        Validate the IBAN checksum using the ISO 7064 Mod 97–10 algorithm.
-        """
         try:
-            # Validate IBAN length
             if not self._has_valid_length(iban):
                 logger.warning(f"Invalid length for IBAN: {iban}")
                 return False
 
-            # Validate bank code
-            if not self._has_valid_bank_code(iban):
-                logger.warning(f"Invalid bank code for IBAN: {iban}")
-                return False
+            # Only perform bank code check for countries with known 4-letter codes
+            bank_codes = self.VALID_BANK_CODES.get(iban[:2])
+            if bank_codes and iban[:2] in self.VALID_BANK_CODES:
+                if not self._has_valid_bank_code(iban):
+                    logger.warning(f"Unrecognized bank code for IBAN: {iban}")
+                    # Don't return False — it's optional
+                    pass
 
-            # Rearrange IBAN for checksum validation
-            rearranged_iban = iban[4:] + iban[:4]
+            # Rearrange for checksum validation
+            rearranged = iban[4:] + iban[:4]
+            numeric_iban = ''.join(str(int(ch, 36)) if ch.isalpha() else ch for ch in rearranged)
 
-            # Convert letters to numbers (A = 10, ..., Z = 35)
-            numeric_iban = ''.join(str(int(char, 36)) if char.isalpha() else char for char in rearranged_iban)
-
-            # Modulus 97 check
             return int(numeric_iban) % 97 == 1
-        except ValueError as e:
-            logger.error(f"Error processing IBAN '{iban}': {e}")
+        except Exception as e:
+            logger.error(f"Checksum validation error for '{iban}': {e}")
             return False

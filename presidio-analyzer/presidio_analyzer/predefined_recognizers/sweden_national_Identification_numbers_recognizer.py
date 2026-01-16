@@ -12,13 +12,8 @@ class SwedenNationalIDRecognizer(PatternRecognizer):
     PATTERNS = [
         Pattern(
             "Sweden National ID - 10 or 12 digits",
-            r"\b\d{2}?\d{6}[-+]?(\d{4})\b",  # Optional two digits, 6 digits YYMMDD, optional delimiter, and 4 digits
-            0.5  # Initial confidence score for the pattern match
-        ),
-        Pattern(
-            "Sweden National ID - 10 or 12 digits",
-            r"\b(?:19|20)?[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[-+]?[0-9]{4}\b",  # Optional two digits, 6 digits YYMMDD, optional delimiter, and 4 digits
-            1.0  # Initial confidence score for the pattern match
+            r"\b(?:19|20)?[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[-\s+]?[0-9]{4}\b",  # Allows hyphen, space, or plus
+            1.0  # High confidence due to date validation
         )
     ]
 
@@ -53,18 +48,21 @@ class SwedenNationalIDRecognizer(PatternRecognizer):
         results = super().analyze(text, entities, nlp_artifacts)
         for result in results:
             national_id = text[result.start:result.end]
-            logger.debug(f"Detected National ID: {national_id}, Confidence: {result.score}")
+            logger.debug(f"Detected potential National ID: {national_id}, Initial confidence: {result.score}")
 
-            # Remove delimiters for checksum validation
-            cleaned_national_id = re.sub(r"[-+]", "", national_id)
+            # Remove all delimiters for checksum validation
+            cleaned_national_id = re.sub(r"[-\s+]", "", national_id)
+            logger.debug(f"Cleaned National ID: {cleaned_national_id}")
 
             # Perform Luhn checksum validation
             if self._is_valid_checksum(cleaned_national_id):
                 logger.info(f"Checksum valid for National ID: {national_id}")
                 result.score = 0.7  # Medium confidence if checksum passes
+                
+                # Boost confidence if context keywords are present
                 if any(keyword in text.lower() for keyword in self.CONTEXT):
                     logger.info(f"Context keywords found for National ID: {national_id}, setting high confidence.")
-                    result.score = 1.0  # High confidence if context keywords are present
+                    result.score = 1.0
             else:
                 logger.warning(f"Invalid checksum for National ID: {national_id}")
                 result.score = 0.0  # Invalid ID
@@ -75,17 +73,21 @@ class SwedenNationalIDRecognizer(PatternRecognizer):
         Validate the checksum using Luhn's algorithm (Modulus 10).
         Only the last 10 digits are considered for validation.
         """
-        national_id = national_id[-10:]  # Consider the last 10 digits for validation
-        sum_ = 0
-        alternate = False
-
-        for digit in reversed(national_id):
+        # Consider only the last 10 digits for validation
+        if len(national_id) < 10:
+            logger.error(f"Invalid length for National ID: {national_id}")
+            return False
+            
+        check_digits = national_id[-10:]
+        logger.debug(f"Validating checksum for: {check_digits}")
+        
+        total = 0
+        for i, digit in enumerate(reversed(check_digits)):
             num = int(digit)
-            if alternate:
+            if i % 2 == 1:  # Double every second digit
                 num *= 2
                 if num > 9:
                     num -= 9
-            sum_ += num
-            alternate = not alternate
-
-        return sum_ % 10 == 0
+            total += num
+            
+        return total % 10 == 0

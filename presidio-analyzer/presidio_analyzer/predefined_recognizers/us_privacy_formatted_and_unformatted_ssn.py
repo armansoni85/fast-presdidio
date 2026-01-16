@@ -1,42 +1,38 @@
-from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
+import re
+import logging
 from typing import List, Optional
+from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
+from presidio_analyzer.nlp_engine import NlpArtifacts
+
+logger = logging.getLogger("presidio-analyzer")
+logger.setLevel(logging.DEBUG)
 
 
 class SSN_Formatted_Unformatted_Recognizer(PatternRecognizer):
     """
-    Recognizer to detect US Social Security Numbers (SSNs) based on different formats.
+    Detects US SSNs (formatted and unformatted) with:
+    - strict numeric validation
+    - known test SSNs rejected
+    - suspicious detection (repeated/sequential)
+    - proper scoring based on context and validity
     """
 
     PATTERNS = [
-        # SSN pattern formatted with hyphens (e.g., xxx-xx-xxxx)
-        Pattern(
-            name="SSN formatted with hyphen",
-            regex=r"\b\d{3}-\d{2}-\d{4}\b",
-            score=0.85,
-        ),
-        # SSN pattern formatted with spaces (e.g., xxx xx xxxx)
-        Pattern(
-            name="SSN formatted with spaces",
-            regex=r"\b\d{3} \d{2} \d{4}\b",
-            score=0.85,
-        ),
-        # Unformatted SSN pattern (e.g., xxxxxxxxx)
-        Pattern(
-            name="SSN unformatted",
-            regex=r"\b\d{9}\b",
-            score=0.5,
-        ),
+        Pattern("SSN formatted with hyphen", r"\b\d{3}-\d{2}-\d{4}\b", 0.85),
+        Pattern("SSN formatted with spaces", r"\b\d{3} \d{2} \d{4}\b", 0.85),
+        Pattern("SSN unformatted", r"\b\d{9}\b", 0.85),
     ]
 
     CONTEXT = [
-        "social security number",
-        "ssa number",
-        "social security",
-        "ssn",
-        "ssn#",
-        "social security#",
-        "security number",
+        "ssn", "social security", "social-security", "tax id", "social",
+        "ssa number", "ssn#", "social security#", "security number",
+        "ss number", "ssn no", "social security no", "ssn id", "social security id"
     ]
+
+    KNOWN_INVALID_SSNS = {
+        "123456789", "078051120", "111111111", "999999999",
+        "000000000", "123123123", "456456456", "789789789"
+    }
 
     def __init__(
         self,
@@ -54,35 +50,105 @@ class SSN_Formatted_Unformatted_Recognizer(PatternRecognizer):
             supported_language=supported_language,
         )
 
-    def analyze(self, text: str, entities: List[str], nlp_artifacts=None) -> List[RecognizerResult]:
+    def analyze(self, text: str, entities: List[str], nlp_artifacts: NlpArtifacts = None):
+        # First get results from the parent class
         results = super().analyze(text, entities, nlp_artifacts)
+        
+        if not results:
+            return []
 
-        # Apply context-based scoring
+        # Apply additional validation and scoring
+        enhanced_results = []
         for result in results:
-            if self._has_context(text, result.start, result.end):
-                result.score = min(result.score + 0.4, 1.0)  # Boost score with context
-            else:
-                result.score = result.score * 0.5  # Reduce score if no context found
+            pattern_text = text[result.start:result.end]
+            
+            # Validate the SSN
+            validity = self.validate_ssn(pattern_text)
+            has_context = self._has_context(text, result.start, result.end)
+            
+            # Adjust score based on validation and context
+            adjusted_score = self._calculate_adjusted_score(result.score, validity, has_context)
+            
+            # Create enhanced result
+            enhanced_result = RecognizerResult(
+                entity_type=result.entity_type,
+                start=result.start,
+                end=result.end,
+                score=adjusted_score,
+                analysis_explanation=result.analysis_explanation,
+                recognition_metadata={
+                    "pattern_name": getattr(result, 'pattern_name', 'unknown'),
+                    "validity": validity,
+                    "has_context": has_context,
+                    "original_score": result.score,
+                }
+            )
+            enhanced_results.append(enhanced_result)
 
-        # Invalidate results that don't meet the criteria
-        results = [result for result in results if not self.invalidate_result(text[result.start:result.end])]
-        return results
+        return enhanced_results
 
     def _has_context(self, text: str, start: int, end: int) -> bool:
         """Check if there is relevant context around the detected pattern."""
-        window_size = 50  # Number of characters to check before and after the detected pattern
-        context_window = text[max(0, start - window_size): min(len(text), end + window_size)]
-        context_found = any(context_word.lower() in context_window.lower() for context_word in self.CONTEXT)
-        return context_found
+        window_size = 100
+        context_start = max(0, start - window_size)
+        context_end = min(len(text), end + window_size)
+        context_window = text[context_start:context_end].lower()
+        
+        return any(context_word.lower() in context_window for context_word in self.CONTEXT)
 
-    def invalidate_result(self, pattern_text: str) -> bool:
+    def validate_ssn(self, ssn: str) -> str:
         """
-        Invalidate SSNs that don't meet certain criteria.
+        Returns:
+          - "valid"      -> passes strict rules
+          - "suspicious" -> repeated/sequential digits
+          - "invalid"    -> fails numeric rules or known fake/test SSNs
         """
-        only_digits = "".join(c for c in pattern_text if c.isdigit())
+        digits = re.sub(r"\D", "", ssn)
+        if len(digits) != 9:
+            return "invalid"
 
-        # Validate length
-        if len(only_digits) != 9:
-            return True
+        # All identical digits -> invalid
+        if len(set(digits)) == 1:
+            return "invalid"
 
-        return False
+        # Reject known test/example SSNs
+        if digits in self.KNOWN_INVALID_SSNS:
+            return "invalid"
+
+        # Split parts
+        area, group, serial = int(digits[:3]), int(digits[3:5]), int(digits[5:])
+
+        # Numeric rules
+        if area < 1 or area > 899 or area == 666:
+            return "invalid"
+        if group < 1 or group > 99:
+            return "invalid"
+        if serial < 1 or serial > 9999:
+            return "invalid"
+
+        # Suspicious heuristics
+        if digits[:3] == digits[3:6] == digits[6:9]:  # Repeated pattern
+            return "suspicious"
+        if digits in "0123456789" or digits in "9876543210":  # Sequential
+            return "suspicious"
+
+        return "valid"
+
+    def _calculate_adjusted_score(self, original_score: float, validity: str, has_context: bool) -> float:
+        """Calculate adjusted score based on validation and context."""
+        if validity == "invalid":
+            return 0.1  # Very low score for invalid SSNs
+        
+        base_score = original_score
+        
+        # Apply context boost
+        if has_context:
+            base_score = min(base_score + 0.3, 1.0)
+        
+        # Apply validation adjustments
+        if validity == "suspicious":
+            base_score = base_score * 0.7  # Reduce score for suspicious SSNs
+        elif validity == "valid":
+            base_score = min(base_score + 0.1, 1.0)  # Slight boost for valid SSNs
+        
+        return max(0.0, min(1.0, base_score))  # Ensure score is between 0-1
